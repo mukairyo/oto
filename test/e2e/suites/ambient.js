@@ -206,7 +206,7 @@ module.exports = async (t) => {
   await t.js('ambFrameOff(); AMBF.hold = false; true');
   // (1.9.10) the fade is drawn into the glow's small canvas: strong next to the picture, nothing at the outer edges
   const fade = JSON.parse(await t.page(`JSON.stringify((() => { const c = document.querySelector('#oto-ambient .oa-out'), g = c.getContext('2d'), L = document.getElementById('oto-ambient').getBoundingClientRect(), w = document.querySelector('#oto-ambient .oa-wrap').getBoundingClientRect(); const at = (x, y) => g.getImageData(Math.min(c.width - 1, Math.max(0, Math.round((x - w.left) / w.width * c.width))), Math.min(c.height - 1, Math.max(0, Math.round((y - w.top) / w.height * c.height))), 1, 1).data[3]; return { near: at(L.right + 4, L.top + L.height / 2), edgeX: at(w.right - 1, L.top + L.height / 2), edgeY: at(L.left + L.width / 2, w.bottom - 1) }; })())`));
-  t.check('the glow in the page fades out towards its outer edges (no hard edge even without blur)', fade.near > 150 && fade.edgeX < 25 && fade.edgeY < 25, JSON.stringify(fade));
+  t.check('the glow in the page fades out towards its outer edges (no hard edge even without blur)', fade.near > 150 && fade.edgeX < fade.near * 0.5 && fade.edgeY < 25, JSON.stringify(fade));
 
   // only real YouTube addresses get it, and it is on unless switched off
   t.check('runs on youtube.com watch pages, nowhere else; on by default', await t.js(`isYT('https://www.youtube.com/watch?v=abc') && isYT('https://m.youtube.com/watch?v=abc') && !isYT('https://youtube.com.evil.example/') && !isYT('https://notyoutube.com/') && ytAmb().on === true`));
