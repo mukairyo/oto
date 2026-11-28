@@ -306,9 +306,12 @@ ${IMM} #masthead-container:not(:hover),${IMM} ytd-watch-flexy[theater] #columns:
   const findBars = () => {
     let d;
     try { pctx.drawImage(video, 0, 0, 96, 54); d = pctx.getImageData(0, 0, 96, 54).data; } catch (e) { return; } // protected video: keep as is
-    const dark = (i) => d[i] < 22 && d[i + 1] < 22 && d[i + 2] < 22;
-    const rowDark = (y) => { for (let x = 2; x < 94; x += 2) if (!dark((y * 96 + x) * 4)) return false; return true; };
-    const colDark = (x) => { for (let y = 2; y < 52; y += 2) if (!dark((y * 96 + x) * 4)) return false; return true; };
+    const dark = (i) => d[i] < 26 && d[i + 1] < 26 && d[i + 2] < 26;
+    // (1.9.11) a bar may carry a small logo or watermark (a channel's name in the corner of the bar): a few light points
+    // in a row still count as bar. Before, one of them made the whole bar count as picture, so the glow was built from
+    // the bars too: dark streaks through it and a grey light.
+    const rowDark = (y) => { let light = 0; for (let x = 2; x < 94; x += 2) if (!dark((y * 96 + x) * 4) && ++light > 4) return false; return true; };
+    const colDark = (x) => { let light = 0; for (let y = 2; y < 52; y += 2) if (!dark((y * 96 + x) * 4) && ++light > 2) return false; return true; };
     let t = 0, b = 0, l = 0, rr = 0;
     while (t < 16 && rowDark(t)) t++;
     while (b < 16 && rowDark(53 - b)) b++;

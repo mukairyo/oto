@@ -114,6 +114,11 @@ module.exports = async (t) => {
   await t.page('window.__paint("#e0204a"); window.__bars(true)'); await wait(3200);
   a = await look();
   t.check('black bars inside the picture are left out: the glow starts where the picture starts, in its colour', Math.abs(a.layer[3] - 240) <= 8 && Math.abs(a.layer[1] - (a.video[1] + 60)) <= 4 && near(a.px, [224, 32, 74]), `layer ${a.layer} video ${a.video} colour ${a.px}`);
+  // (1.9.11) a small logo in a bar (a channel's watermark) doesn't make it count as picture
+  await run({ fade: 0, bars: false }); await wait(400); await run({ fade: 0, bars: true }); await t.page('window.__bars(true, true)'); await wait(3200);
+  a = await look();
+  t.check('…even with a small logo in one of the bars (a channel watermark)', Math.abs(a.layer[3] - 240) <= 8 && Math.abs(a.layer[1] - (a.video[1] + 60)) <= 4, `layer ${a.layer} video ${a.video}`);
+  await t.page('window.__bars(true)');
   await run({ fade: 0, bars: false }); await wait(400);
   a = await look();
   t.check('…and with "Ignore black bars" off it covers the whole frame again', a.layer[3] === 360 && a.layer[1] === a.video[1], `layer ${a.layer} video ${a.video}`);

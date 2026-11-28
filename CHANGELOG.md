@@ -3,6 +3,10 @@
 What's new and what got fixed in each version of Oto. Oto updates itself — you'll see
 "Oto x.y.z is ready — Restart" a few seconds after opening it when a new version is out.
 
+## 1.9.11 — Ambient light finds black bars with a logo in them
+
+- **Glow from the picture, not the black bars:** many music videos have black bars with a small channel logo in one of them (NETTA's name in the corner, for example). Oto counted a bar as picture as soon as one point in it wasn't black, so the logo stopped it from finding the bars. The glow was then built from the bars too: dark streaks running through it and a grey light instead of the video's colours. A few light points in a bar are now allowed, so the glow starts where the picture starts and takes its colours again.
+
 ## 1.9.10 — Faster, on Windows and on Linux / Hyprland
 
 - **Ambient light does far less work:** the glow behind a YouTube video used to be the video's picture drawn on up to 47 full-size layers, with the whole area blurred again every frame. Blur over a big area is one of the most expensive things a browser draws. Now every copy goes into one small picture, which is blurred and faded there and then stretched to size. It looks the same (checked side by side), and in Oto's tests the computer had at least a quarter less drawing to do on a YouTube page with the glow on (the old way was already at the limit of the test machine, so the real gain is bigger). The fade at its ends is drawn into that picture too, instead of two masks over the whole area.
