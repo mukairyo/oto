@@ -68,7 +68,16 @@ function otoYtAmbient(opts) {
   // Normal canvases, not low-latency ("desynchronized") ones: Chromium may put those straight on the screen and skip
   // the blur, which shows as sharp stretched stripes (seen on Windows in 1.6.1).
   const ctx = cv.getContext('2d', { alpha: false });
-  let levels = []; // [{ el, ctx, s }] from the biggest copy (bottom) to the smallest (top)
+  // (1.9.10) One small picture instead of many big ones. The light used to be the frame drawn on up to 47 full-size
+  // canvases, each scaled up, with the whole area blurred by CSS every frame: a lot of drawing for the computer (and the
+  // lag on Hyprland). Now every copy is drawn into one small canvas, blurred there (the blur needs little detail, so the
+  // canvas is only as fine as the blur: about a third of it per point), and that one picture is stretched to size.
+  // The same light, many times less work. `work` gets the copies, `out` (on the page) the blurred result.
+  const out = doc.createElement('canvas'), octx = out.getContext('2d');
+  const work = doc.createElement('canvas'), wctx = work.getContext('2d');
+  out.className = 'oa-out'; mid.appendChild(out);
+  let levels = []; // the copies' sizes, from the biggest (bottom) to the smallest (top): [{ pos }]
+  let plan = null, planKey = ''; // where each copy goes in the small canvas, the blur and colours
   const probe = doc.createElement('canvas'); probe.width = 96; probe.height = 54; // for black bars
   const pctx = probe.getContext('2d', { willReadFrequently: true });
   const style = doc.createElement('style'), look = doc.createElement('style');
@@ -83,10 +92,10 @@ html[oto-ambient] #cinematics,html[oto-ambient] #cinematics-container{display:no
 #oto-ambient{position:absolute;left:0;top:0;width:0;height:0;z-index:-1;pointer-events:none;opacity:0;transition:opacity var(--oa-fade,600ms) ease;contain:layout style size}
 #oto-ambient.on{opacity:var(--oa-strength,.85)}
 #oto-ambient .oa-wrap{position:absolute}
-#oto-ambient .oa-mid{position:absolute;inset:0;filter:blur(var(--oa-blur,54px)) saturate(var(--oa-colors,1.35)) brightness(var(--oa-bright,1))}
-#oto-ambient canvas{position:absolute;transform-origin:50% 50%}
+#oto-ambient .oa-mid{position:absolute;inset:0}
+#oto-ambient .oa-out{position:absolute;left:0;top:0;width:100%;height:100%}
 .oto-amb-bars{position:absolute;pointer-events:none;overflow:hidden;opacity:0;transition:opacity var(--oa-fade,600ms) ease}
-.oto-amb-bars canvas{position:absolute;inset:calc(-1 * var(--oab-blur,24px));width:calc(100% + 2 * var(--oab-blur,24px));height:calc(100% + 2 * var(--oab-blur,24px));filter:blur(var(--oab-blur,24px)) saturate(var(--oa-colors,1.35)) brightness(var(--oa-bright,1))}
+.oto-amb-bars canvas{position:absolute;left:0;top:0;width:100%;height:100%}
 #oto-ambient::after{content:'';position:absolute;inset:0;box-shadow:0 0 var(--oa-edge,0px) calc(var(--oa-edge,0px)/5) rgba(0,0,0,.85)}
 html[oto-ambient] #movie_player,html[oto-ambient] .html5-video-player,html[oto-ambient] #full-bleed-container,html[oto-ambient] #player-full-bleed-container,html[oto-ambient] #player-container-outer,html[oto-ambient] #player-container-inner,html[oto-ambient] #ytd-player,html[oto-ambient] #container.ytd-player{background:transparent!important}
 html[oto-ambient] ytd-watch-flexy :is(#columns,#primary,#primary-inner,#secondary,#secondary-inner,#below,#related,ytd-watch-next-secondary-results-renderer,ytd-watch-next-secondary-results-renderer #items,ytd-item-section-renderer,ytd-item-section-renderer #contents,ytd-rich-grid-renderer,ytd-rich-grid-renderer #contents,ytd-rich-item-renderer,yt-related-chip-cloud-renderer,yt-chip-cloud-renderer,#chips-wrapper,#header,ytd-comments #sections,ytd-merch-shelf-renderer,ytd-watch-metadata,#above-the-fold,#top-row,#bottom-row,ytd-compact-video-renderer,yt-lockup-view-model,ytd-continuation-item-renderer){background:transparent!important;background-color:transparent!important;backdrop-filter:none!important}
@@ -128,6 +137,7 @@ ${IMM} #masthead-container:not(:hover),${IMM} ytd-watch-flexy[theater] #columns:
 .oto-amb-pop .f{display:flex;justify-content:space-between;align-items:center;padding:8px 16px 2px;border-top:1px solid rgba(255,255,255,.1);margin-top:6px;font-size:11px;color:#999}
 .oto-amb-pop .f button{border:0;background:transparent;color:#e7dfd1;font:600 12px Roboto,Arial,sans-serif;cursor:pointer;padding:4px 0}
 .oto-amb-pop.off .r{opacity:.45;pointer-events:none}`;
+  let drawn = 0; // frames drawn: Oto's window glow only takes a new one (1.9.10)
   let o = o0, enabled = false, userOff = false, timer = 0, lastDraw = 0, lastProbe = 0, video = null, rvfc = 0, shown = false, gone = 0;
   // 256 points across (enough that stretched copies don't look blocky, and small enough to draw several of them)
   let W = 256, H = 144, crop = { x: 0, y: 0, w: 1, h: 1 }, cropSeen = '', cropCount = 0, geo = null, shape = '';
@@ -150,24 +160,27 @@ ${IMM} #masthead-container:not(:hover),${IMM} ytd-watch-flexy[theater] #columns:
   };
   // A fade-out along one direction: the picture starts at `a` (px, inside the element) and is `len` long; the light
   // reaches `e` px past each end. Light is full up to the fade start, then falls along the curve to nothing.
-  const fadeMask = (dir, a, len, e) => {
-    if (e < 1) return `linear-gradient(${dir},#000,#000)`;
-    const f = n(o.fadeStart, -50, 100, 15) / 100 * e, curve = 16 / (n(o.fadeCurve, 1, 100, 35) * 0.64);
-    const pts = [];
-    for (let i = 0; i <= 12; i++) {
-      const t = i / 12, d = f + (e - f) * t; // distance from the picture's edge
-      if (d < 0) continue;
-      pts.push([d, 1 - Math.pow(t, curve)]);
-    }
+  // (1.9.10) the same fade as stops [px, strength], put straight into the small canvas: two CSS masks over the big area
+  // cost more every frame than the whole light
+  const fadeStops = (a, len, e) => {
+    if (e < 1) return null;
+    const f = n(o.fadeStart, -50, 100, 15) / 100 * e, curve = 16 / (n(o.fadeCurve, 1, 100, 35) * 0.64), pts = [];
+    for (let i = 0; i <= 12; i++) { const t = i / 12, d = f + (e - f) * t; if (d >= 0) pts.push([d, 1 - Math.pow(t, curve)]); }
     const first = pts.length ? pts[0][1] : 1;
-    const before = pts.slice().reverse().map(([d, al]) => `rgba(0,0,0,${al.toFixed(3)}) ${(a - d).toFixed(1)}px`);
-    const after = pts.map(([d, al]) => `rgba(0,0,0,${al.toFixed(3)}) ${(a + len + d).toFixed(1)}px`);
-    return `linear-gradient(${dir},${before.join(',')},rgba(0,0,0,${first.toFixed(3)}) ${a.toFixed(1)}px,rgba(0,0,0,${first.toFixed(3)}) ${(a + len).toFixed(1)}px,${after.join(',')})`;
+    return [...pts.slice().reverse().map(([d, al]) => [a - d, al]), [a, first], [a + len, first], ...pts.map(([d, al]) => [a + len + d, al])];
+  };
+  const fadeGrad = (g, stops, k, vertical) => {
+    const lo = stops[0][0] / k, hi = stops[stops.length - 1][0] / k, span = Math.max(1e-3, hi - lo);
+    const gr = vertical ? g.createLinearGradient(0, lo, 0, hi) : g.createLinearGradient(lo, 0, hi, 0);
+    let last = -1;
+    for (const [px, al] of stops) { const at = Math.min(1, Math.max(last, (px / k - lo) / span)); gr.addColorStop(at, `rgba(0,0,0,${al.toFixed(3)})`); last = at; }
+    return gr;
   };
   // (1.9.9) Black bars filled with the glow: a blurred copy of the picture, stretched over the whole video and cut out
   // where the picture is, laid over the bars (above the video, under YouTube's controls and captions).
   const bars = doc.createElement('div'), bcv = doc.createElement('canvas'), bctx = bcv.getContext('2d');
   bars.className = 'oto-amb-bars'; bcv.width = 192; bcv.height = 108; bars.appendChild(bcv);
+  const bwork = doc.createElement('canvas'), bwctx = bwork.getContext('2d'); let bfilt = 'none', bpad = 0; // (1.9.10) blurred in the small canvas, not by CSS at full size
   const fillAmt = () => n(o.barsFill, 0, 100, 0) / 100;
   const useCrop = () => !!o.bars || fillAmt() > 0;
   const hasBars = () => crop.w < 0.995 || crop.h < 0.995;
@@ -182,7 +195,9 @@ ${IMM} #masthead-container:not(:hover),${IMM} ytd-watch-flexy[theater] #columns:
     if (bars.parentElement !== box) box.appendChild(bars);
     const br = box.getBoundingClientRect(), s = bars.style;
     s.left = `${area.left - br.left}px`; s.top = `${area.top - br.top}px`; s.width = `${area.width}px`; s.height = `${area.height}px`;
-    s.setProperty('--oab-blur', `${Math.max(8, Math.round(Math.min(area.width, area.height) * 0.035))}px`);
+    const bb = Math.max(8, Math.round(Math.min(area.width, area.height) * 0.035)), kb = bb / (area.width / bcv.width);
+    bpad = Math.ceil(kb * 2); if (bwork.width !== bcv.width + 2 * bpad) { bwork.width = bcv.width + 2 * bpad; bwork.height = bcv.height + 2 * bpad; }
+    bfilt = `blur(${kb.toFixed(2)}px) saturate(${n(o.colors, 0, 200, 135) / 100}) brightness(${n(o.brightness, 50, 150, 100) / 100})`;
     s.opacity = String(n(o.strength, 0, 100, 85) / 100);
     const fx = (v, a, len) => (v - a) / len;
     const vid = { x: fx(full.left, area.left, area.width), y: fx(full.top, area.top, area.height), w: full.width / area.width, h: full.height / area.height };
@@ -193,15 +208,35 @@ ${IMM} #masthead-container:not(:hover),${IMM} ytd-watch-flexy[theater] #columns:
     if (!bgeo) return;
     const BW = bcv.width, BH = bcv.height, { vid, pic } = bgeo, amt = hasBars() ? fillAmt() : 0;
     try {
+      // the picture stretched over everything (and a little past, so the blur stays even at the edges), blurred
+      bwctx.clearRect(0, 0, bwork.width, bwork.height); bwctx.drawImage(cv, 0, 0, W, H, 0, 0, bwork.width, bwork.height);
       bctx.globalCompositeOperation = 'source-over'; bctx.clearRect(0, 0, BW, BH);
-      bctx.drawImage(cv, 0, 0, W, H, 0, 0, BW, BH); // the picture stretched over everything, blurred by CSS
+      bctx.filter = bfilt; bctx.drawImage(bwork, -bpad, -bpad); bctx.filter = 'none';
       bctx.globalCompositeOperation = 'destination-out';
       if (amt < 1) { bctx.fillStyle = `rgba(0,0,0,${(1 - amt).toFixed(3)})`; bctx.fillRect(BW * vid.x, BH * vid.y, BW * vid.w, BH * vid.h); } // the bars in the picture: as much as Black bars says
       bctx.fillStyle = '#000'; bctx.fillRect(BW * pic.x, BH * pic.y, BW * pic.w, BH * pic.h); // never over the picture
       bctx.globalCompositeOperation = 'source-over';
     } catch (e) {}
   };
-  const drawLevels = () => { for (const l of levels) { try { l.ctx.drawImage(cv, 0, 0); } catch (e) {} } };
+  const drawLevels = () => {
+    if (!plan) return;
+    const { pad, rects, filt } = plan;
+    try {
+      wctx.clearRect(0, 0, work.width, work.height);
+      for (const [x, y, w, h, rr] of rects) {
+        if (rr > 0.6 && wctx.roundRect) { wctx.save(); wctx.beginPath(); wctx.roundRect(x + pad, y + pad, w, h, rr); wctx.clip(); wctx.drawImage(cv, x + pad, y + pad, w, h); wctx.restore(); }
+        else wctx.drawImage(cv, x + pad, y + pad, w, h);
+      }
+      octx.clearRect(0, 0, out.width, out.height);
+      octx.filter = filt; octx.drawImage(work, -pad, -pad); octx.filter = 'none'; // the margin keeps the blur even at the window's edge
+      if (plan.gx || plan.gy) { // the fade-out at the light's ends
+        octx.globalCompositeOperation = 'destination-in';
+        if (plan.gx) { octx.fillStyle = plan.gx; octx.fillRect(0, 0, out.width, out.height); }
+        if (plan.gy) { octx.fillStyle = plan.gy; octx.fillRect(0, 0, out.width, out.height); }
+        octx.globalCompositeOperation = 'source-over';
+      }
+    } catch (e) {}
+  };
   // the glow follows the picture itself: in theatre mode the player is wider than the video (the bars at the sides
   // are made see-through above, so the glow fills them), and black bars inside the picture are left out
   const place = () => {
@@ -225,40 +260,45 @@ ${IMM} #masthead-container:not(:hover),${IMM} ytd-watch-flexy[theater] #columns:
     const want = `${outer}|${step}|${W}x${H}`;
     if (want !== shape) {
       shape = want;
-      for (const l of levels) l.el.remove();
       levels = [];
-      for (let pos = outer; pos >= -INNER; pos--) { // biggest first: later (smaller) copies are drawn on top
-        const el = doc.createElement('canvas'); el.width = W; el.height = H;
-        mid.appendChild(el);
-        levels.push({ el, ctx: el.getContext('2d', { alpha: false }), pos });
-      }
-      if (shown) drawLevels();
+      for (let pos = outer; pos >= -INNER; pos--) levels.push({ pos }); // biggest first: later (smaller) copies are drawn on top
     }
     const ex = (r.width * step * outer) / 2, ey = ex;
     // The light stays inside the page: a blurred layer cut off by the window's edge shows a hard bright line there.
     const pageW = root.clientWidth, x0 = Math.max(r.left - ex, 0), x1 = Math.min(r.left + r.width + ex, pageW);
     const y0 = Math.max(r.top + scrollY - ey, 0) - scrollY, y1 = r.top + r.height + ey;
-    const w = wrap.style, c = mid.style;
-    w.left = `${x0 - r.left}px`; w.top = `${y0 - r.top}px`; w.width = `${Math.max(1, x1 - x0)}px`; w.height = `${Math.max(1, y1 - y0)}px`;
+    const w = wrap.style, WW = Math.max(1, x1 - x0), WH = Math.max(1, y1 - y0);
+    w.left = `${x0 - r.left}px`; w.top = `${y0 - r.top}px`; w.width = `${WW}px`; w.height = `${WH}px`;
     // The copies get the player's rounded corners: square ones peeked out past the picture's round corners as little
     // bright tips, seen with little blur (1.7.7).
     let rad = 0;
     // (YouTube rounds and clips a box a few levels above the player, #ytd-player, so look up to the watch page itself)
     for (let e = video || p, k = 0; e && k < 10 && !rad && e.tagName !== 'YTD-WATCH-FLEXY'; e = e.parentElement, k++) { try { rad = parseFloat(getComputedStyle(e).borderTopLeftRadius) || 0; } catch (err) {} }
-    for (const l of levels) {
-      const sx = Math.max(0.02, 1 + step * l.pos), sy = Math.max(0.02, 1 + step * l.pos * (r.width / r.height)), st = l.el.style;
-      st.left = `${r.left - x0}px`; st.top = `${r.top - y0}px`; st.width = `${r.width}px`; st.height = `${r.height}px`;
-      st.transform = `scale(${sx.toFixed(4)},${sy.toFixed(4)})`;
-      st.borderRadius = rad ? `${rad}px` : '';
-    }
     // However low Blur is set, there's always enough to melt the copies into one glow: with too little, each copy's
     // edge showed as a hard frame around the video (1.7.7). The floor is a third of the gap between two copies.
     const blurPx = Math.max(Math.round(r.height * 0.0025 * n(o.blur, 0, 100, 30)), outer ? Math.round((r.width * step) / 2 * 0.34) : 0); // (no copies around the picture: nothing to melt)
     layer.style.setProperty('--oa-blur', `${blurPx}px`);
+    // the small canvas: one point for every `k` pixels on screen, k about a third of the blur (finer shows nothing
+    // more once blurred); never more than 384 x 960 points
+    let k = Math.max(2, blurPx / 3);
+    k = Math.max(k, WW / 384, WH / 960);
+    const gw = Math.max(1, Math.round(WW / k)), gh = Math.max(1, Math.round(WH / k)), kb = blurPx / k, pad = Math.ceil(kb * 3);
+    const colors = n(o.colors, 0, 200, 135) / 100, bright = n(o.brightness, 50, 150, 100) / 100;
+    const key = [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height), x0 | 0, y0 | 0, WW | 0, WH | 0, outer, step, blurPx, rad, colors, bright, n(o.fadeStart, -50, 100, 15), n(o.fadeCurve, 1, 100, 35)].join('|');
+    if (key !== planKey) {
+      planKey = key;
+      if (out.width !== gw || out.height !== gh) { out.width = gw; out.height = gh; }
+      if (work.width !== gw + 2 * pad || work.height !== gh + 2 * pad) { work.width = gw + 2 * pad; work.height = gh + 2 * pad; }
+      const cx = r.left - x0 + r.width / 2, cy = r.top - y0 + r.height / 2;
+      const rects = levels.map(({ pos }) => {
+        const sx = Math.max(0.02, 1 + step * pos), sy = Math.max(0.02, 1 + step * pos * (r.width / r.height)), cw = r.width * sx, ch = r.height * sy;
+        return [(cx - cw / 2) / k, (cy - ch / 2) / k, cw / k, ch / k, rad ? (rad * Math.min(sx, sy)) / k : 0];
+      });
+      const sx0 = fadeStops(r.left - x0, r.width, ex), sy0 = fadeStops(r.top - y0, r.height, ey);
+      plan = { info: { copies: rects.length, blur: `blur(${blurPx}px) saturate(${colors}) brightness(${bright})`, radius: rad, k }, pad, rects, filt: `blur(${kb.toFixed(2)}px) saturate(${colors}) brightness(${bright})`, gx: sx0 && fadeGrad(octx, sx0, k, false), gy: sy0 && fadeGrad(octx, sy0, k, true) };
+      if (shown) drawLevels();
+    }
     // The fade-out: full light up to `fadeStart` % of the spread, then fading along a curve to nothing at its end.
-    const mx = fadeMask('to right', r.left - x0, r.width, ex), my = fadeMask('to bottom', r.top - y0, r.height, ey);
-    w.maskImage = mx; w.webkitMaskImage = mx;
-    c.maskImage = my; c.webkitMaskImage = my;
     geo = { pic: [r.left, r.top, r.width, r.height], ex, ey, step, outer, inner: INNER };
   };
   // Black bars: about once a second a tiny copy of the frame is checked for dark rows and columns at its edges. A
@@ -293,6 +333,7 @@ ${IMM} #masthead-container:not(:hover),${IMM} ytd-watch-flexy[theater] #columns:
     if (!doc.fullscreenElement) drawLevels();
     drawBars();
     lastDraw = now;
+    drawn++;
   };
   const onFrame = () => {
     rvfc = 0;
@@ -462,17 +503,21 @@ ${IMM} #masthead-container:not(:hover),${IMM} ytd-watch-flexy[theater] #columns:
   // light around the page, so it carries on into Oto's sidebar and bars. null while there is no glow.
   const small = doc.createElement('canvas'); small.width = 128; small.height = 72;
   const sctx = small.getContext('2d', { willReadFrequently: true });
-  const frame = () => {
+  const frame = (seen) => {
     if (!shown || !enabled || !geo) return null;
+    const tok = `${drawn}|${planKey}`; // a new picture, or the light moved (scrolling, a new size)
+    if (seen === tok) return { same: true, n: tok }; // nothing new since Oto last asked (a paused video, or fps above the video's)
     let d;
     try { sctx.drawImage(cv, 0, 0, 128, 72); d = sctx.getImageData(0, 0, 128, 72).data; } catch (e) { return null; }
     let bin = '';
     for (let i = 0; i < d.length; i += 4) bin += String.fromCharCode(d[i], d[i + 1], d[i + 2]);
-    return { w: 128, h: 72, rgb: btoa(bin), pic: geo.pic.map((v) => Math.round(v)), ex: Math.round(geo.ex), step: geo.step, outer: geo.outer, inner: geo.inner,
+    return { n: tok, w: 128, h: 72, rgb: btoa(bin), pic: geo.pic.map((v) => Math.round(v)), ex: Math.round(geo.ex), step: geo.step, outer: geo.outer, inner: geo.inner,
       blur: Math.max(Math.round(geo.pic[3] * 0.0025 * n(o.blur, 0, 100, 30)), geo.outer ? Math.round((geo.pic[2] * geo.step) / 2 * 0.34) : 0), fadeStart: n(o.fadeStart, -50, 100, 15), fadeCurve: n(o.fadeCurve, 1, 100, 35),
       strength: n(o.strength, 0, 100, 85) / 100, bright: n(o.brightness, 50, 150, 100) / 100, colors: n(o.colors, 0, 200, 135) / 100 };
   };
-  window.__otoAmbient = { set, take, frame };
+  // what the light is made of right now, for Oto's tests: how many copies, the blur on screen, the picture's colour
+  const info = () => { let px = null; try { const d = ctx.getImageData(W >> 1, H >> 1, 1, 1).data; px = [d[0], d[1], d[2]]; } catch (e) {} return plan ? { ...plan.info, detail: W, px, size: [out.width, out.height] } : { copies: 0, detail: W, px }; };
+  window.__otoAmbient = { set, take, frame, info };
   set(o0);
   return 'installed';
 }

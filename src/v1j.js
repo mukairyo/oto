@@ -114,13 +114,16 @@ setInterval(ytAmbCollect, 1200);
 // video and blurred the same, around the page. It never covers the page itself, never catches the mouse, and is
 // always blurred at least 24 px, so nothing sharp from a page can be drawn over Oto. Gone at once in fullscreen, on
 // other tabs, or when "Glow around Oto" is off.
-const AMBF = { el: null, wash: null, src: null, sctx: null, stacks: [], busy: false, on: false, hold: false }; // hold: the tests draw it themselves
-// One light: wrap (left/right fade) > mid (blur, top/bottom fade) > copies of the frame, biggest at the bottom.
-const ambStack = (parent) => { const mid = h('div', { class: 'af-mid' }), wrap = h('div', { class: 'af-wrap' }, mid); parent.appendChild(wrap); return { wrap, mid, levels: [], shape: '' }; };
+const AMBF = { el: null, wash: null, src: null, sctx: null, work: null, wctx: null, stacks: [], key: '', busy: false, on: false, hold: false }; // hold: the tests draw it themselves
+// One light: wrap > one small canvas, stretched to size. (1.9.10) The copies of the frame are drawn into a small canvas
+// and blurred and faded there, as in the page (yt-ambient.js): before, each light was up to 47 full-size canvases
+// under a full-window CSS blur, twice, up to 60 times a second.
+const ambStack = (parent) => { const out = h('canvas', { class: 'af-out', width: 1, height: 1 }), wrap = h('div', { class: 'af-wrap' }, out); parent.appendChild(wrap); return { wrap, out, octx: out.getContext('2d') }; };
 function ambFrameEl() {
   if (AMBF.el) return AMBF.el;
   AMBF.src = document.createElement('canvas'); AMBF.src.width = 128; AMBF.src.height = 72;
   AMBF.sctx = AMBF.src.getContext('2d');
+  AMBF.work = document.createElement('canvas'); AMBF.wctx = AMBF.work.getContext('2d');
   AMBF.el = h('div', { id: 'amb-frame', 'aria-hidden': 'true' });
   // Where the light reaches, Oto's window also takes its colour (its colour only: Oto's own light and dark, and so
   // every text and icon, stay as they are): the same light in the same place, strong near the video, fading with it.
@@ -129,7 +132,7 @@ function ambFrameEl() {
   document.body.append(AMBF.wash, AMBF.el);
   return AMBF.el;
 }
-function ambFrameOff() { if (AMBF.on && AMBF.el) { AMBF.el.classList.remove('on'); AMBF.wash.classList.remove('on'); AMBF.on = false; } }
+function ambFrameOff() { AMBF.n = ''; AMBF.last = null; if (AMBF.on && AMBF.el) { AMBF.el.classList.remove('on'); AMBF.wash.classList.remove('on'); AMBF.on = false; } }
 const ambNum = (v, lo, hi) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
 function ambFrameValid(f) {
   if (!f || typeof f !== 'object' || f.w !== 128 || f.h !== 72) return false;
@@ -139,15 +142,20 @@ function ambFrameValid(f) {
   return ambNum(f.ex, 0, 40000) && ambNum(f.step, 0.01, 0.6) && ambNum(f.blur, 0, 400) && ambNum(f.fadeStart, -50, 100) && ambNum(f.fadeCurve, 1, 100)
     && ambNum(f.strength, 0, 1) && ambNum(f.bright, 0.5, 1.5) && ambNum(f.colors, 0, 2);
 }
-// the same fade-out as in the page: full light up to the fade start, then along the curve to nothing
-function ambFade(dir, a, len, e, fadeStart, fadeCurve) {
-  if (e < 1) return `linear-gradient(${dir},#000,#000)`;
+// the same fade as stops [px, strength], for a canvas gradient (1.9.10)
+function ambFadeStops(a, len, e, fadeStart, fadeCurve) {
+  if (e < 1) return null;
   const f = (fadeStart / 100) * e, curve = 16 / (fadeCurve * 0.64), pts = [];
   for (let i = 0; i <= 12; i++) { const t = i / 12, d = f + (e - f) * t; if (d >= 0) pts.push([d, 1 - Math.pow(t, curve)]); }
   const first = pts.length ? pts[0][1] : 1;
-  const before = pts.slice().reverse().map(([d, al]) => `rgba(0,0,0,${al.toFixed(3)}) ${(a - d).toFixed(1)}px`);
-  const after = pts.map(([d, al]) => `rgba(0,0,0,${al.toFixed(3)}) ${(a + len + d).toFixed(1)}px`);
-  return `linear-gradient(${dir},${before.join(',')},rgba(0,0,0,${first.toFixed(3)}) ${a.toFixed(1)}px,rgba(0,0,0,${first.toFixed(3)}) ${(a + len).toFixed(1)}px,${after.join(',')})`;
+  return [...pts.slice().reverse().map(([d, al]) => [a - d, al]), [a, first], [a + len, first], ...pts.map(([d, al]) => [a + len + d, al])];
+}
+function ambFadeGrad(g, stops, k, vertical) {
+  const lo = stops[0][0] / k, hi = stops[stops.length - 1][0] / k, span = Math.max(1e-3, hi - lo);
+  const gr = vertical ? g.createLinearGradient(0, lo, 0, hi) : g.createLinearGradient(lo, 0, hi, 0);
+  let last = -1;
+  for (const [px, al] of stops) { const at = Math.min(1, Math.max(last, (px / k - lo) / span)); gr.addColorStop(at, `rgba(0,0,0,${al.toFixed(3)})`); last = at; }
+  return gr;
 }
 async function ambFrameTick() {
   if (AMBF.busy || AMBF.hold) return;
@@ -159,8 +167,14 @@ async function ambFrameTick() {
   if (!isYT(url)) return ambFrameOff();
   AMBF.busy = true;
   let f = null, zoom = 1;
-  try { f = await v.wv.executeJavaScript('window.__otoAmbient && window.__otoAmbient.frame ? window.__otoAmbient.frame() : null'); zoom = v.wv.getZoomFactor() || 1; } catch {}
+  const seen = typeof AMBF.n === 'string' && AMBF.n.length < 400 ? AMBF.n : '';
+  try { f = await v.wv.executeJavaScript(`window.__otoAmbient && window.__otoAmbient.frame ? window.__otoAmbient.frame(${JSON.stringify(seen)}) : null`); zoom = v.wv.getZoomFactor() || 1; } catch {}
   AMBF.busy = false;
+  // (1.9.10) the page had no new picture since last time: nothing to redraw (only where the page sits may have moved)
+  if (f && f.same === true && typeof f.n === 'string' && AMBF.on && AMBF.last) { const b = v.wv.getBoundingClientRect(); if (AMBF.box && b.left === AMBF.box.left && b.top === AMBF.box.top && b.width === AMBF.box.width && b.height === AMBF.box.height && zoom === AMBF.zoom) return; f = AMBF.last; }
+  if (f && typeof f.n === 'string' && f.n.length < 400) AMBF.n = f.n;
+  if (f && !f.same) AMBF.last = f;
+  AMBF.box = v.wv.getBoundingClientRect(); AMBF.zoom = zoom;
   ambFrameShow(f, v.wv.getBoundingClientRect(), zoom);
 }
 function ambFrameShow(f, box, zoom = 1) {
@@ -175,26 +189,35 @@ function ambFrameShow(f, box, zoom = 1) {
   const z = ambNum(zoom, 0.25, 5) ? zoom : 1;
   const px = box.left + f.pic[0] * z, py = box.top + f.pic[1] * z, pw = f.pic[2] * z, ph = f.pic[3] * z, e = f.ex * z;
   const gw = pw + 2 * e, gh = ph + 2 * e;
-  const mx = ambFade('to right', e, pw, e, f.fadeStart, f.fadeCurve), my = ambFade('to bottom', e, ph, e, f.fadeStart, f.fadeCurve);
-  for (const st of AMBF.stacks) {
-    const want = `${f.outer}|${f.inner}`;
-    if (st.shape !== want) {
-      st.shape = want;
-      for (const l of st.levels) l.el.remove();
-      st.levels = [];
-      for (let pos = f.outer; pos >= -f.inner; pos--) { const c = h('canvas', { width: 128, height: 72 }); st.mid.appendChild(c); st.levels.push({ el: c, ctx: c.getContext('2d'), pos }); }
+  const blur = Math.max(24, f.blur * z); // never sharp over Oto
+  let k = Math.max(2, blur / 3);
+  k = Math.max(k, gw / 384, gh / 960);
+  const cw = Math.max(1, Math.round(gw / k)), ch = Math.max(1, Math.round(gh / k)), kb = blur / k, pad = Math.ceil(kb * 3);
+  const [s0, s1] = AMBF.stacks;
+  const key = [px, py, pw, ph, e, f.outer, f.inner, f.step, blur, f.colors, f.bright, f.fadeStart, f.fadeCurve].map((x) => Math.round(x * 100) / 100).join('|');
+  if (key !== AMBF.key) {
+    AMBF.key = key;
+    for (const st of AMBF.stacks) {
+      const w = st.wrap.style;
+      w.left = `${px - e}px`; w.top = `${py - e}px`; w.width = `${gw}px`; w.height = `${gh}px`;
+      if (st.out.width !== cw || st.out.height !== ch) { st.out.width = cw; st.out.height = ch; }
     }
-    const w = st.wrap.style, m = st.mid.style;
-    w.left = `${px - e}px`; w.top = `${py - e}px`; w.width = `${gw}px`; w.height = `${gh}px`;
-    w.maskImage = mx; w.webkitMaskImage = mx;
-    m.maskImage = my; m.webkitMaskImage = my;
-    m.filter = `blur(${Math.max(24, f.blur * z)}px) saturate(${f.colors}) brightness(${f.bright})`; // never sharp over Oto
-    for (const l of st.levels) {
-      l.ctx.drawImage(AMBF.src, 0, 0);
-      const sx = Math.max(0.02, 1 + f.step * l.pos), sy = Math.max(0.02, 1 + f.step * l.pos * (pw / ph)), cs = l.el.style;
-      cs.left = `${e}px`; cs.top = `${e}px`; cs.width = `${pw}px`; cs.height = `${ph}px`; cs.transform = `scale(${sx.toFixed(4)},${sy.toFixed(4)})`;
+    if (AMBF.work.width !== cw + 2 * pad || AMBF.work.height !== ch + 2 * pad) { AMBF.work.width = cw + 2 * pad; AMBF.work.height = ch + 2 * pad; }
+    const rects = [];
+    for (let pos = f.outer; pos >= -f.inner; pos--) { // biggest first, smaller copies on top
+      const sx = Math.max(0.02, 1 + f.step * pos), sy = Math.max(0.02, 1 + f.step * pos * (pw / ph)), rw = pw * sx, rh = ph * sy;
+      rects.push([(e + pw / 2 - rw / 2) / k, (e + ph / 2 - rh / 2) / k, rw / k, rh / k]);
     }
+    const sx0 = ambFadeStops(e, pw, e, f.fadeStart, f.fadeCurve), sy0 = ambFadeStops(e, ph, e, f.fadeStart, f.fadeCurve);
+    AMBF.plan = { info: { copies: rects.length, blur: `blur(${Math.round(blur)}px)` }, pad, rects, filt: `blur(${kb.toFixed(2)}px) saturate(${f.colors}) brightness(${f.bright})`, gx: sx0 && ambFadeGrad(s0.octx, sx0, k, false), gy: sy0 && ambFadeGrad(s0.octx, sy0, k, true) };
   }
+  const P = AMBF.plan, W = AMBF.wctx, O = s0.octx;
+  W.clearRect(0, 0, AMBF.work.width, AMBF.work.height);
+  for (const [x, y, rw, rh] of P.rects) W.drawImage(AMBF.src, x + P.pad, y + P.pad, rw, rh);
+  O.clearRect(0, 0, s0.out.width, s0.out.height);
+  O.filter = P.filt; O.drawImage(AMBF.work, -P.pad, -P.pad); O.filter = 'none';
+  if (P.gx || P.gy) { O.globalCompositeOperation = 'destination-in'; if (P.gx) { O.fillStyle = P.gx; O.fillRect(0, 0, cw, ch); } if (P.gy) { O.fillStyle = P.gy; O.fillRect(0, 0, cw, ch); } O.globalCompositeOperation = 'source-over'; }
+  s1.octx.clearRect(0, 0, s1.out.width, s1.out.height); s1.octx.drawImage(s0.out, 0, 0); // the wash: the same light
   // everything except the page area (a frame with a hole)
   // the hole has the page's own rounded corners, so the light runs right into them (a square hole left dark wedges)
   const content = document.getElementById('content');

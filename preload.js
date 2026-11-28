@@ -18,6 +18,7 @@ contextBridge.exposeInMainWorld('oto', {
   pauseKeys: (on) => ipcRenderer.send('keys:pause', on),
   relaunch: () => ipcRenderer.send('app:relaunch'),
   metrics: () => ipcRenderer.invoke('perf:metrics'),
+  gpuStatus: () => ipcRenderer.invoke('perf:gpu'),
   freezeTab: (wcId, frozen) => ipcRenderer.invoke('tab:freeze', wcId, frozen),
   setTheme: (t) => ipcRenderer.send('theme:set', t),
   copy: (text) => ipcRenderer.send('clipboard:write', text),

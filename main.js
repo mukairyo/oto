@@ -23,6 +23,7 @@ try {
   const st = JSON.parse(fs.readFileSync(path.join(app.getPath('userData'), 'state.json'), 'utf8')).settings || {};
   if (st.hwAccel === false) app.disableHardwareAcceleration();
   if (st.smoothScroll === false) app.commandLine.appendSwitch('disable-smooth-scrolling');
+  { const fe = require('./main/platform.js').linuxVideoFeatures({ settings: st }); if (fe) app.commandLine.appendSwitch('enable-features', fe); }
 } catch {}
 
 // Present as plain Chrome so sites don't treat Oto as an "embedded" app.
@@ -1312,6 +1313,15 @@ function setupIPC(ses) {
   ipcMain.on('app:relaunch', () => { app.relaunch(); app.quit(); });
 
   // Task manager: memory and CPU per process, plus which page each process belongs to.
+  // (1.9.10) what Chromium uses the graphics card for, and which card (Settings › Performance shows it)
+  ipcMain.handle('perf:gpu', async () => {
+    const VENDORS = { 4318: 'NVIDIA', 4098: 'AMD', 32902: 'Intel', 4203: 'Apple', 5140: 'Qualcomm' };
+    let card = '';
+    try { const g = await app.getGPUInfo('basic'); const d = (g.gpuDevice || []).find((x) => x.active) || (g.gpuDevice || [])[0]; if (d) card = VENDORS[d.vendorId] || ''; } catch {}
+    const st = app.getGPUFeatureStatus() || {};
+    const pick = (k) => (typeof st[k] === 'string' ? st[k].slice(0, 40) : '');
+    return { card, raster: pick('gpu_compositing') && pick('rasterization'), compositing: pick('gpu_compositing'), raster2: pick('rasterization'), video: pick('video_decode'), linux: process.platform === 'linux' };
+  });
   ipcMain.handle('perf:metrics', () => {
     const procs = app.getAppMetrics().map((m) => ({
       pid: m.pid, type: m.type, name: m.name || m.serviceName || '',

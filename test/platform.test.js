@@ -42,3 +42,10 @@ test('…only when a Secret Service keyring is running or can be started (asked 
   assert.strictEqual(secretServiceThere(() => { throw new Error('no bus'); }, () => true), false);
   assert.strictEqual(secretServiceThere(() => 'string "org.freedesktop.secrets"', () => false), false); // no dbus-send
 });
+test('hardware video decoding on Linux only when switched on (and hardware acceleration is on)', () => {
+  const { linuxVideoFeatures } = require('../main/platform.js');
+  assert.strictEqual(linuxVideoFeatures({ platform: 'linux', settings: {} }), null);
+  assert.match(linuxVideoFeatures({ platform: 'linux', settings: { hwVideo: true } }), /AcceleratedVideoDecodeLinuxGL/);
+  assert.strictEqual(linuxVideoFeatures({ platform: 'linux', settings: { hwVideo: true, hwAccel: false } }), null);
+  assert.strictEqual(linuxVideoFeatures({ platform: 'win32', settings: { hwVideo: true } }), null);
+});

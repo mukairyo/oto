@@ -3,6 +3,17 @@
 What's new and what got fixed in each version of Oto. Oto updates itself — you'll see
 "Oto x.y.z is ready — Restart" a few seconds after opening it when a new version is out.
 
+## 1.9.10 — Faster, on Windows and on Linux / Hyprland
+
+- **Ambient light does far less work:** the glow behind a YouTube video used to be the video's picture drawn on up to 47 full-size layers, with the whole area blurred again every frame. Blur over a big area is one of the most expensive things a browser draws. Now every copy goes into one small picture, which is blurred and faded there and then stretched to size. It looks the same (checked side by side), and in Oto's tests the computer had at least a quarter less drawing to do on a YouTube page with the glow on (the old way was already at the limit of the test machine, so the real gain is bigger). The fade at its ends is drawn into that picture too, instead of two masks over the whole area.
+- **The glow around Oto's window, the same way:** it was the same pile of full-size layers twice (the light and the colour wash), under a full-window blur, up to 60 times a second. Now it's one small picture each. It also only redraws when the video shows a new picture: a paused video, or an FPS setting above the video's own frame rate, no longer redraws the same picture over and over.
+- **Black bars and fullscreen glow:** blurred in their small picture too, not at full screen size.
+- **Start page:** the slow dot on the orbit moves 20 times a second instead of at the screen's full rate (144 or 165 times a second on fast screens). It looks the same, and in the tests the start page now costs less than half as much while it sits open.
+- **Fewer hitches with the even glow:** for pages playing sound, Oto read back the whole page every few seconds to pick a colour. That caused a small stutter each time on big screens. It now reads only the middle of the page.
+- **Less work on Wayland:** Oto asked the system where the mouse is 14 times a second to slide the hidden sidebar open. On Wayland (Hyprland) there's never an answer, so after a few empty answers it now asks only every 5 seconds. The sidebar still opens when you touch the edge.
+- **Graphics right now:** Settings › Performance shows what Oto uses your graphics card for: drawing pages, showing the window, decoding video. If it says "processor" for any of them, that's where the lag comes from.
+- **Hardware video decoding on Linux (test):** a new switch in Settings › Performance, off by default. Chromium decodes video on the processor on Linux; this lets your graphics card do it, which takes a lot of work off YouTube. It needs your card's VA-API driver (for NVIDIA: nvidia-vaapi-driver). If videos go black or green, turn it off again.
+
 ## 1.9.9 — Ambient light like on Windows, black bars, and spread all the way
 
 - **Ambient light is back to how it was:** 1.9.6 made the glow turn itself down on bright scenes. It didn't feel like the glow on Windows, so that's gone: the glow follows the video at the strength you set, as before.

@@ -5,7 +5,7 @@ of date. Libraries' channels (`crx-*` from electron-chrome-extensions, `@ghoster
 registered inside those libraries and are covered by the rules in `main/ipc-guard.js` and
 `docs/SECURITY_REVIEW_1.7.13.md`.
 
-138 registrations: 135 answer only Oto's own window (top frame of `src/index.html`), with a size limit; 108 also have
+139 registrations: 136 answer only Oto's own window (top frame of `src/index.html`), with a size limit; 108 also have
 an argument schema. Every one refuses `__proto__`/`constructor`/`prototype` keys (main/ipc-schema.js).
 
 | Channel | Kind | Where | Who may send | Schema | Size limit |
@@ -80,6 +80,7 @@ an argument schema. Every one refuses `__proto__`/`constructor`/`prototype` keys
 | `owner:proof` | handle | main/updates.js | Oto's window, top frame only | yes | 1 MB |
 | `owner:status` | handle | main/updates.js | Oto's window, top frame only | yes | 1 MB |
 | `owner:unlock` | handle | main/updates.js | Oto's window, top frame only | yes | 1 MB |
+| `perf:gpu` | handle | main.js | Oto's window, top frame only | — | 1 MB |
 | `perf:metrics` | handle | main.js | Oto's window, top frame only | — | 1 MB |
 | `perm:list` | handle | main.js | Oto's window, top frame only | yes | 1 MB |
 | `perm:reply` | on | main.js | Oto's window, top frame only | yes | 1 MB |

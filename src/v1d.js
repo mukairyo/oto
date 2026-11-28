@@ -277,7 +277,10 @@ async function v1AmbientTick() {
   const ytGlow = typeof AMBF !== 'undefined' && AMBF.on;
   if (!v || !t || !v.audible || ytGlow || S.settings.v1Ambient === false || document.hidden || V1H.saver) { content.style.removeProperty('--v1-amb'); content.classList.remove('v1-amb'); return; }
   try {
-    const im = await v.wv.capturePage();
+    // (1.9.10) only the middle of the page (a ninth of it): reading back the whole page every few seconds made a small
+    // hitch each time on big screens; its colour is close enough for an even glow
+    const br = v.wv.getBoundingClientRect(), cw = Math.max(16, Math.round(br.width / 3)), ch = Math.max(9, Math.round(br.height / 3));
+    const im = await v.wv.capturePage({ x: Math.round((br.width - cw) / 2), y: Math.round((br.height - ch) / 2), width: cw, height: ch });
     const small = im.resize({ width: 16, height: 9 });
     const img = new Image();
     img.src = small.toDataURL();

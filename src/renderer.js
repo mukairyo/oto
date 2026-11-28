@@ -1973,12 +1973,18 @@ function wire() {
   // position (from the system, which still reports it inside the window's resize border) so
   // touching the very edge always opens them — even with a quick flick.
   let edgeSince = { left: 0, top: 0 };
+  // (1.9.10) where the system can't say where the mouse is (Wayland: Hyprland, GNOME, KDE), asking 14 times a second
+  // was wasted work: after a few empty answers it only asks every 5 s (the edge strip and sidebar still open by hover)
+  let cursorEmpty = 0, cursorAskedAt = 0;
   setInterval(async () => {
     const st = S.settings;
     const b = document.body;
     if (!(st.compact || st.autohideTop) || b.classList.contains('resizing')) return;
     if (!$('#settings').hidden || !$('#cmdk').hidden || !$('#menuLayer').hidden) return;
+    if (!window.__testCursor && cursorEmpty >= 5 && Date.now() - cursorAskedAt < 5000) return;
+    cursorAskedAt = Date.now();
     const c = window.__testCursor || await oto.cursor();
+    cursorEmpty = c ? 0 : cursorEmpty + 1;
     // Only when Oto is the active window (asked from the system — the page holding focus is fine).
     if (!c || c.focused === false) return;
     const now = Date.now();

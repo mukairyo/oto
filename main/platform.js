@@ -40,4 +40,11 @@ function secretServiceThere(run = require('child_process').execFileSync, exists 
   }
   return false;
 }
-module.exports = { cursorTrusted, onWayland, passwordStore, secretServiceThere };
+// (1.9.10) Hardware video decoding on Linux, when asked for in Settings › Performance (off by default: it needs the
+// graphics card's VA-API driver, and on some cards and drivers it shows no picture or a green one). Chromium leaves it
+// off on Linux; YouTube then decodes every frame on the processor.
+function linuxVideoFeatures({ platform = process.platform, settings = {} } = {}) {
+  if (platform !== 'linux' || settings.hwVideo !== true || settings.hwAccel === false) return null;
+  return 'AcceleratedVideoDecodeLinuxGL,AcceleratedVideoDecodeLinuxZeroCopyGL,VaapiOnNvidiaGPUs,VaapiIgnoreDriverChecks';
+}
+module.exports = { cursorTrusted, onWayland, passwordStore, secretServiceThere, linuxVideoFeatures };

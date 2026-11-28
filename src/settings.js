@@ -761,6 +761,17 @@ const PAGE_RENDER = {
         row('Reduce animations', 'Turns off Oto’s own animations.', sw(st.reduceMotion, setLook('reduceMotion')))),
       section('Engine (restart needed)',
         row('Use hardware acceleration', 'Uses your graphics card for smoother video and scrolling. Turn off if you see glitches or black screens.', sw(st.hwAccel !== false, (on) => { setPref('hwAccel', on); needsRestart = true; })),
+        // (1.9.10) what the graphics card is used for right now, and hardware video decoding on Linux
+        (() => {
+          const out = h('small', { class: 'gpu-line' }, 'Checking…');
+          const word = (v) => (/^enabled/.test(v) ? 'graphics card' : v ? 'processor' : '?');
+          Promise.resolve(typeof oto.gpuStatus === 'function' ? oto.gpuStatus() : null).then((g) => {
+            if (!g) { out.textContent = ''; return; }
+            out.textContent = `${g.card ? `${g.card} card. ` : ''}Drawing pages: ${word(g.raster2)}. Showing the window: ${word(g.compositing)}. Decoding video: ${word(g.video)}.`;
+          }).catch(() => { out.textContent = ''; });
+          return h('div', { class: 'set-row' }, h('div', { class: 'lbl' }, h('span', {}, 'Graphics right now'), out));
+        })(),
+        INFO.platform === 'linux' ? row('Hardware video decoding (Linux, test)', 'Decodes video on your graphics card instead of the processor: much less work on YouTube. Needs your card’s VA-API driver (for NVIDIA: nvidia-vaapi-driver). If videos go black or green, turn it off again.', sw(st.hwVideo === true, (on) => { setPref('hwVideo', on); needsRestart = true; renderSettings(); })) : null,
         row('Smooth scrolling', 'Off makes scrolling snap instantly and uses slightly less CPU.', sw(st.smoothScroll !== false, (on) => { setPref('smoothScroll', on); needsRestart = true; })),
         needsRestart ? h('div', { class: 'restart-bar' }, h('span', {}, 'Restart Oto to apply these changes.'), h('button', { class: 'btn primary', onclick: () => { save(); const r = oto.saveStateSync(persistable()); if (r && r.ok === false) { toast('Oto couldn’t save your settings to disk, so it didn’t restart (your changes would be lost). Free some space and try again.', { icon: 'x', timeout: 6000 }); return; } oto.relaunch(); } }, 'Restart now')) : null),
       section('Task manager', tm),
