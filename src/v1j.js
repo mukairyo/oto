@@ -485,15 +485,6 @@ function shpAmbient() {
     const labels = h('div', { class: 'sh-stopnames', 'aria-hidden': 'true' }, ...choices.map(([, nm], i) => h('span', { style: `left:${(i / last) * 100}%`, onclick: () => { r.value = String(i); r.dispatchEvent(new Event('input')); } }, nm)));
     return h('div', { class: 'sh-row sh-steps' }, h('span', { class: 'tt' }, h('b', {}, label), desc ? h('small', {}, desc) : null), out, h('div', { class: 'sh-track' }, ticks, r, labels));
   };
-  const steps = (k, label, desc, step, names) => {
-    const cur = Number(a[k]) || 0, name = (v) => { const m = names.find(([at]) => at === v); return m ? m[1] : `${v}%`; };
-    const out = h('span', { class: 'val' }, name(cur));
-    const r = h('input', { type: 'range', min: 0, max: 100, step, value: cur, 'aria-label': label, 'aria-valuetext': name(cur) });
-    r.addEventListener('input', () => { const v = +r.value; out.textContent = name(v); r.setAttribute('aria-valuetext', name(v)); set(k, v); });
-    const ticks = h('div', { class: 'sh-ticks', 'aria-hidden': 'true' }, ...Array.from({ length: 100 / step + 1 }, (_, i) => h('i', { style: `left:${i * step}%` })));
-    const labels = h('div', { class: 'sh-stopnames', 'aria-hidden': 'true' }, ...names.map(([at, nm]) => h('span', { style: `left:${at}%`, onclick: () => { r.value = String(at); r.dispatchEvent(new Event('input')); } }, nm)));
-    return h('div', { class: 'sh-row sh-steps' }, h('span', { class: 'tt' }, h('b', {}, label), desc ? h('small', {}, desc) : null), out, h('div', { class: 'sh-track' }, ticks, r, labels));
-  };
   const off0 = (v) => (v ? `${v}%` : 'OFF');
   const seg = (k, opts, cur) => shpSeg(opts, String(cur), (id) => set(k, typeof a[k] === 'number' ? +id : id));
   const sw = (k) => shpSwitch(!!a[k], (v) => set(k, v));
@@ -506,7 +497,6 @@ function shpAmbient() {
     slider('colors', 'Colours', 0, 200, pct, '0% is grey, 100% the video’s own colours, more is richer'),
     row('Detail', 'More detail follows small parts of the picture; less is smoother', seg('res', [['low', 'Low'], ['normal', 'Normal'], ['high', 'High']], a.res)),
     row('Updates per second', 'Fewer is lighter on a slow PC', seg('fps', [['15', '15'], ['30', '30'], ['60', '60']], a.fps)),
-    row('Ignore black bars', 'Films with black bars: the glow uses the picture and starts where it starts', sw('bars')),
     slider('edge', 'Video edge shadow', 0, 100, off0, 'A dark rim around the video, between picture and glow'),
     h('div', { class: 'sh-sub' }, 'PAGE'),
     row('Top bar lets the light through', 'YouTube’s top bar shows the glow under it instead of a grey frosted layer', sw('header')),
@@ -523,8 +513,6 @@ function shpAmbient() {
       slider('strength', 'Strength', 10, 100, pct),
       slider('blur', 'Blur', 0, 100, pct),
       slider('spread', 'Spread', 0, 400, pct),
-      // (1.9.9)
-      steps('barsFill', 'Black bars', 'Films with black bars in the picture: how much the glow fills them, from none (they stay black) to completely', 10, [[0, 'Off'], [50, 'Middle'], [100, 'Fill']]),
       row('Fade in', 'How gently the glow appears and goes', seg('fade', [['0', 'Off'], ['300', 'Quick'], ['600', 'Soft'], ['1500', 'Slow']], a.fade)),
       stepsOf('layouts', 'Player sizes', 'Where the glow shows: everywhere, or only the normal player, theatre mode or fullscreen (where it fills the screen around a video that doesn’t: a wide film, an old 4:3 video)', [['all', 'All'], ['normal', 'Normal'], ['theater', 'Theatre'], ['fullscreen', 'Fullscreen']]),
       row('YouTube theme', 'A glow reads best on YouTube’s dark theme', shpSeg([['dark', 'Dark only'], ['both', 'Dark & light']], a.light ? 'both' : 'dark', (id) => set('light', id === 'both'))),

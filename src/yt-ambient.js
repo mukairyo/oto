@@ -91,7 +91,7 @@ html[oto-ambient] body,html[oto-ambient] ytd-app{background:transparent!importan
 html[oto-ambient] #cinematics,html[oto-ambient] #cinematics-container{display:none!important}
 /* (1.9.12) Black bars: the bars are cut off the video, so the light behind the player shows there: the same rays as on
    the sides, going on up and down from the picture. (Fullscreen keeps a drawn fill: nothing behind the player shows.) */
-html[oto-ambient][oto-bars-clear] video.html5-main-video{clip-path:inset(var(--oab-t,0) var(--oab-r,0) var(--oab-b,0) var(--oab-l,0))!important}
+html[oto-ambient][oto-bars-clear] video.html5-main-video{clip-path:inset(var(--oab-t,0) var(--oab-r,0) var(--oab-b,0) var(--oab-l,0))!important;transition:clip-path .14s linear}
 #oto-ambient{position:absolute;left:0;top:0;width:0;height:0;z-index:-1;pointer-events:none;opacity:0;transition:opacity var(--oa-fade,600ms) ease;contain:layout style size}
 #oto-ambient.on{opacity:var(--oa-strength,.85)}
 #oto-ambient .oa-wrap{position:absolute}
@@ -143,7 +143,7 @@ ${IMM} #masthead-container:not(:hover),${IMM} ytd-watch-flexy[theater] #columns:
   let drawn = 0; // frames drawn: Oto's window glow only takes a new one (1.9.10)
   let o = o0, enabled = false, userOff = false, timer = 0, lastDraw = 0, lastProbe = 0, video = null, rvfc = 0, shown = false, gone = 0;
   // 256 points across (enough that stretched copies don't look blocky, and small enough to draw several of them)
-  let W = 256, H = 144, crop = { x: 0, y: 0, w: 1, h: 1 }, cropSeen = null, cropCount = 0, geo = null, shape = '';
+  let W = 256, H = 144, crop = { x: 0, y: 0, w: 1, h: 1 }, cropSeen = null, cropCount = 0, barsMoved = 0, geo = null, shape = '';
   cv.width = W; cv.height = H;
   const n = (v, lo, hi, d) => { v = Number(v); return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d; };
 
@@ -184,8 +184,9 @@ ${IMM} #masthead-container:not(:hover),${IMM} ytd-watch-flexy[theater] #columns:
   const bars = doc.createElement('div'), bcv = doc.createElement('canvas'), bctx = bcv.getContext('2d');
   bars.className = 'oto-amb-bars'; bcv.width = 192; bcv.height = 108; bars.appendChild(bcv);
   const bwork = doc.createElement('canvas'), bwctx = bwork.getContext('2d'); let bfilt = 'none', bpad = 0; // (1.9.10) blurred in the small canvas, not by CSS at full size
-  const fillAmt = () => n(o.barsFill, 0, 100, 0) / 100;
-  const useCrop = () => !!o.bars || fillAmt() > 0;
+  // (1.9.15) Black bars are always filled with the light now (Ryo: Fill as the only way; the setting is gone)
+  const fillAmt = () => 1;
+  const useCrop = () => true;
   const hasBars = () => crop.w < 0.995 || crop.h < 0.995;
   // In fullscreen the same layer covers the whole screen: the empty space around the video gets the full glow, the
   // bars inside the picture as much as Black bars says. bgeo: the video and the picture inside the layer, as fractions.
@@ -358,21 +359,21 @@ ${IMM} #masthead-container:not(:hover),${IMM} ytd-watch-flexy[theater] #columns:
     while (l < 28 && colDark(l)) l++;
     while (rr < 28 && colDark(95 - rr)) rr++;
     if (t >= 16 && b >= 16) return; // a (nearly) black frame says nothing
-    const pair = (a, z) => (Math.abs(a - z) <= 1 ? Math.min(a, z) : 0); // real bars come in pairs
-    const ty = pair(t, b), lx = pair(l, rr), key = `${lx},${ty}`;
-    // (1.9.12) Found twice in a row (half a second apart) the bars are taken: quicker than before (1-2 s). Bars that get
-    // smaller or go away must stay so for 2.5 s first: something moving over a bar for a moment (an animation, a
-    // title) no longer drops them, and Fill doesn't blink black and back.
-    // (1.9.14) A bar's edge often wobbles by one point between looks (where bar and picture blend). Asking for the
-    // same answer five times in a row could then never be met, so bars wrongly found in a dark scene (dark sides look
-    // like bars) could stay for good: the light cut to a strip of the picture. Answers within one point count as
-    // the same now.
-    const near = (a, z) => Math.abs(a - z) <= 1, curX = Math.round(crop.x * 96), curY = Math.round(crop.y * 54);
-    if (near(lx, curX) && near(ty, curY)) { cropSeen = null; cropCount = 0; return; }
-    if (!cropSeen || !near(cropSeen.lx, lx) || !near(cropSeen.ty, ty)) { cropSeen = { lx, ty }; cropCount = 1; return; }
-    cropSeen = { lx: Math.min(cropSeen.lx, lx), ty: Math.min(cropSeen.ty, ty) }; // the smaller of the wobble: never cut picture
-    const smaller = cropSeen.lx < curX - 1 || cropSeen.ty < curY - 1;
-    if (++cropCount < (smaller ? 5 : 2)) return;
+    // real bars come in pairs: top and bottom (or left and right) alike. When they differ, something is over one of
+    // them (a title, an animation): that look says nothing, and the bars stay as they are.
+    const pair = (a, z) => (Math.abs(a - z) <= 1 ? Math.min(a, z) : null);
+    const ty = pair(t, b), lx = pair(l, rr);
+    if (ty === null || lx === null) return;
+    // (1.9.15) Bars that move (a scene where they slide in or out) are followed as they go: a small step from where
+    // they are now is taken after two looks in a row (looks come every frame while they move); a big jump (a scene
+    // change, a flash) must hold for 0.4 s first. A step of one point is the edge's usual wobble and changes nothing.
+    const now = performance.now(), curX = Math.round(crop.x * 96), curY = Math.round(crop.y * 54);
+    if (Math.abs(lx - curX) <= 1 && Math.abs(ty - curY) <= 1) { cropSeen = null; cropCount = 0; return; }
+    barsMoved = now;
+    if (cropSeen && Math.abs(cropSeen.lx - lx) <= 3 && Math.abs(cropSeen.ty - ty) <= 3) { cropSeen.lx = lx; cropSeen.ty = ty; cropCount++; }
+    else { cropSeen = { lx, ty, since: now }; cropCount = 1; }
+    const jump = Math.abs(lx - curX) > 3 || Math.abs(ty - curY) > 3;
+    if (cropCount < 2 || (jump && now - cropSeen.since < 400)) return;
     const seen = cropSeen; cropSeen = null; cropCount = 0;
     // the small probe finds a bar's edge to within 2 % of the picture; one finer look finds it to the pixel, so Fill
     // leaves no thin black line along the picture and cuts none of it off
@@ -383,7 +384,7 @@ ${IMM} #masthead-container:not(:hover),${IMM} ytd-watch-flexy[theater] #columns:
   const draw = () => {
     if (!video) return;
     const now = performance.now();
-    if (useCrop() && now - lastProbe > 500) { lastProbe = now; findBars(); }
+    if (useCrop() && now - lastProbe > (now - barsMoved < 1500 ? 0 : 250)) { lastProbe = now; findBars(); } // every frame while bars move
     try {
       const vw = video.videoWidth, vh = video.videoHeight;
       ctx.drawImage(video, vw * crop.x, vh * crop.y, vw * crop.w, vh * crop.h, 0, 0, W, H);

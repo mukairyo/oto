@@ -119,39 +119,33 @@ module.exports = async (t) => {
   a = await look();
   t.check('…even with a small logo in one of the bars (a channel watermark)', Math.abs(a.layer[3] - 240) <= 8 && Math.abs(a.layer[1] - (a.video[1] + 60)) <= 4, `layer ${a.layer} video ${a.video}`);
   await t.page('window.__bars(true)');
-  await run({ fade: 0, bars: false }); await wait(400);
-  a = await look();
-  t.check('…and with "Ignore black bars" off it covers the whole frame again', a.layer[3] === 360 && a.layer[1] === a.video[1], `layer ${a.layer} video ${a.video}`);
   // (1.9.9) the button's rays shine while the glow is on (still with reduced motion, as on the Windows test machine)
   a = JSON.parse(await t.page(`JSON.stringify((() => { const b = document.querySelector('.oto-amb-btn'), r = b && b.querySelector('.ray'); return { pressed: b && b.getAttribute('aria-pressed'), anim: r && getComputedStyle(r).animationName, still: matchMedia('(prefers-reduced-motion: reduce)').matches }; })())`));
   t.check('the ambient light button’s rays shine while the glow is on', a.pressed === 'true' && (a.still ? a.anim === 'none' : a.anim === 'oab-shine'), JSON.stringify(a));
-  // (1.9.12) Black bars: Fill cuts the bars off the video so the light behind the player shows there (the same rays as
-  // at the sides); Middle darkens them by half over that light; Off leaves them black. Works with "Ignore black bars" off.
-  const barsLook = async () => JSON.parse(await t.page(`JSON.stringify((() => { const v = document.querySelector('video.html5-main-video'), b = document.querySelector('.oto-amb-bars'); let bar = null, pic = null; if (b) { const g = b.querySelector('canvas').getContext('2d'); bar = g.getImageData(96, 4, 1, 1).data[3]; pic = g.getImageData(96, 54, 1, 1).data[3]; } return { clear: document.documentElement.hasAttribute('oto-bars-clear'), clip: getComputedStyle(v).clipPath, player: getComputedStyle(document.getElementById('movie_player')).backgroundColor, op: b ? +getComputedStyle(b).opacity : 0, bar, pic }; })())`));
-  await run({ fade: 0, barsFill: 100 }); await wait(3200);
+  // (1.9.15) Black bars are always filled: cut off the video so the light behind the player shows there. Something
+  // over one bar for a while (a title) doesn't drop them; bars that really go are let go within half a second or so,
+  // new ones found as quickly; bars that slide in or out are followed as they move.
+  const barsLook = async () => JSON.parse(await t.page(`JSON.stringify((() => { const v = document.querySelector('video.html5-main-video'); return { clear: document.documentElement.hasAttribute('oto-bars-clear'), clip: getComputedStyle(v).clipPath, t: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--oab-t')) || 0, player: getComputedStyle(document.getElementById('movie_player')).backgroundColor }; })())`));
+  await run({ fade: 0 }); await wait(1500);
   const bf = await barsLook();
-  await run({ fade: 0, barsFill: 50 }); await wait(400);
-  const bm = await barsLook();
-  await run({ fade: 0, barsFill: 0 }); await wait(400);
-  const bo = await barsLook();
-  t.check('Black bars at Fill cuts the bars off the video so the light behind shows (60 px top and bottom here); Middle darkens them by half; Off leaves them black', bf.clear && (() => { const m = /inset\(([\d.]+)px 0px(?: ([\d.]+)px)?/.exec(bf.clip); return m && Math.abs(+m[1] - 60) <= 1 && Math.abs(+(m[2] || m[1]) - 60) <= 1; })() && bf.player === 'rgba(0, 0, 0, 0)' && bf.op === 0 && bm.clear && bm.op === 1 && Math.abs(bm.bar - 128) <= 3 && bm.pic === 0 && !bo.clear && bo.op === 0, JSON.stringify({ bf, bm, bo }));
-  // (1.9.12) with Black bars Off the light doesn't reach past the video's bars (above/below here); with Fill it does.
-  // Bars are found within about a second, and something passing over a bar for a moment doesn't drop them.
-  const above = async () => Number(await t.page(`(() => { const c = document.querySelector('#oto-ambient .oa-out'), w = document.querySelector('#oto-ambient .oa-wrap').getBoundingClientRect(), v = document.querySelector('video.html5-main-video').getBoundingClientRect(); const x = Math.round((v.left + v.width / 2 - w.left) / w.width * c.width), y = Math.round((v.top - 24 - w.top) / w.height * c.height); return y < 0 ? -1 : c.getContext('2d').getImageData(x, y, 1, 1).data[3]; })()`));
-  await run({ fade: 0, barsFill: 0 }); await wait(600);
-  const offAbove = await above();
-  await run({ fade: 0, barsFill: 100 }); await wait(600);
-  const fillAbove = await above();
-  await run({ fade: 0, barsFill: 0 });
-  await t.page('window.__bars(false)'); await wait(1100); // a full frame for a moment…
-  const keptLayer = (await look()).layer[3];
-  await t.page('window.__bars(true)'); await wait(400);
-  t.check('Black bars Off: no light above the video’s top bar (Fill: light there); bars aren’t dropped by a moment of picture over them', offAbove >= 0 && offAbove < 10 && fillAbove > 60 && Math.abs(keptLayer - 240) <= 8, JSON.stringify({ offAbove, fillAbove, keptLayer }));
-  await t.page('window.__bars(false)'); await wait(3500);
+  t.check('black bars are filled: cut off the video (60 px top and bottom here), the player see-through so the light shows', bf.clear && Math.abs(bf.t - 60) <= 1 && /inset\(/.test(bf.clip) && bf.player === 'rgba(0, 0, 0, 0)', JSON.stringify(bf));
+  await t.page('window.__coverTop(true)'); await wait(1500);
+  const covered = await barsLook();
+  await t.page('window.__coverTop(false)');
+  await t.page('window.__bars(false)'); await wait(1200);
   const dropped = (await look()).layer[3];
   await t.page('window.__bars(true)'); const t0 = Date.now(); let found = 0;
-  while (Date.now() - t0 < 3000) { await wait(150); if (Math.abs((await look()).layer[3] - 240) <= 8) { found = Date.now() - t0; break; } }
-  t.check('…but they go when they’re really gone (2.5 s), and new bars are found within about a second', dropped === 360 && found > 0 && found <= 1600, JSON.stringify({ dropped, found }));
+  while (Date.now() - t0 < 3000) { await wait(100); if (Math.abs((await look()).layer[3] - 240) <= 8) { found = Date.now() - t0; break; } }
+  t.check('…a picture over one bar for a while doesn’t drop them; bars that go are let go, new ones found, within about a second', covered.clear && Math.abs(covered.t - 60) <= 1 && dropped === 360 && found > 0 && found <= 1300, JSON.stringify({ covered, dropped, found }));
+  // bars sliding away over 1.5 s (as in a scene of the NETTA video): the cut follows them
+  await wait(800);
+  await t.page('window.__barsAnim(30, 0, 1500)'); const errs = []; const t1 = Date.now();
+  while (Date.now() - t1 < 1500) { await wait(120); const st = await barsLook(); const real = Number(await t.page('window.__barsNow()')) * 2; errs.push(Math.round(Math.abs((st.clear ? st.t : 0) - real))); }
+  await wait(900);
+  const after = await barsLook();
+  const worst = Math.max(...errs.slice(3));
+  t.check('bars that slide away are followed as they move (the cut stays within a few pixels of them), then gone', worst <= 26 && !after.clear, JSON.stringify({ errs, after }));
+  await t.page('window.__barsAnim(30, 30, 1)');
   // (1.9.14) a dark scene makes the sides look like bars; when it brightens, those go again even though the real bars'
   // edge wobbles by a point between looks (it used to have to read exactly the same five times: it could stay for good)
   await t.page('window.__paint("#101010")'); await wait(1600);
@@ -258,5 +252,5 @@ module.exports = async (t) => {
     if (typeof shpClose === 'function') shpClose();
     return JSON.stringify(out);
   })()`);
-  t.check('Oto\'s YouTube page: ambient light switch, Strength/Blur/Spread sliders, black bars/fade/player-size/theme choices, changes saved', /"ranges":"Strength,Blur,Spread,Black bars,Player sizes","segs":2,"strength":55/.test(panel), panel);
+  t.check('Oto\'s YouTube page: ambient light switch, Strength/Blur/Spread sliders, fade/player-size/theme choices, changes saved', /"ranges":"Strength,Blur,Spread,Player sizes","segs":2,"strength":55/.test(panel), panel);
 };

@@ -3,6 +3,11 @@
 What's new and what got fixed in each version of Oto. Oto updates itself — you'll see
 "Oto x.y.z is ready — Restart" a few seconds after opening it when a new version is out.
 
+## 1.9.15 — Black bars always filled, and moving bars followed
+
+- **Black bars are always filled:** the light now always shows through a video's black bars, so it comes out on all four sides of the picture. The Black bars slider and the "Ignore black bars" switch are gone from the ambient light settings.
+- **Moving bars are followed:** some videos animate their black bars, sliding them in or out up and down, or left and right (one scene of NETTA's "Bassa Sababa" does). Oto used to wait for the bars to sit still, so the black stayed and the fill caught up seconds later. While bars move, Oto now looks at every frame and follows them as they go. A sudden jump, like a scene change or a flash, still has to hold for 0.4 seconds first, and something over just one bar (a title, a logo) doesn't make Oto drop them.
+
 ## 1.9.14 — Ambient light no longer gets stuck after a dark scene
 
 - **Light cut down to a strip of the picture:** in a dark scene, the dark sides of the picture look like black bars at the sides, and Oto took them for bars. When the scene got bright again, Oto waited to see the bars gone five times in a row with exactly the same reading. But a real black bar's edge wobbles by a point between looks, where bar and picture blend, so that could never happen. The wrong bars then stayed for the rest of the video: the light was made from a narrow strip of the middle of the picture and cut at the video's sides, so only small corners of light showed. Readings within one point now count as the same, so wrong bars go within a few seconds. Oto's test plays a dark scene and then a bright one with a wobbling bar edge: before the fix the light stayed a 228-pixel strip, now it's the whole picture again.
