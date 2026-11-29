@@ -3,6 +3,10 @@
 What's new and what got fixed in each version of Oto. Oto updates itself — you'll see
 "Oto x.y.z is ready — Restart" a few seconds after opening it when a new version is out.
 
+## 1.9.14 — Ambient light no longer gets stuck after a dark scene
+
+- **Light cut down to a strip of the picture:** in a dark scene, the dark sides of the picture look like black bars at the sides, and Oto took them for bars. When the scene got bright again, Oto waited to see the bars gone five times in a row with exactly the same reading. But a real black bar's edge wobbles by a point between looks, where bar and picture blend, so that could never happen. The wrong bars then stayed for the rest of the video: the light was made from a narrow strip of the middle of the picture and cut at the video's sides, so only small corners of light showed. Readings within one point now count as the same, so wrong bars go within a few seconds. Oto's test plays a dark scene and then a bright one with a wobbling bar edge: before the fix the light stayed a 228-pixel strip, now it's the whole picture again.
+
 ## 1.9.13 — Black bars: quicker, steadier, and Off means off
 
 - **Fill comes on quicker and stays on:** Oto took 1–2 seconds to find a video's black bars. When something moved over a bar for a moment (an animation, a title), it dropped them and found them again a few seconds later, so Fill blinked black and back. Bars are now found in about half a second. If they look smaller or gone, they have to stay that way for 2.5 seconds before Oto lets them go.

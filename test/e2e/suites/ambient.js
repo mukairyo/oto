@@ -152,6 +152,14 @@ module.exports = async (t) => {
   await t.page('window.__bars(true)'); const t0 = Date.now(); let found = 0;
   while (Date.now() - t0 < 3000) { await wait(150); if (Math.abs((await look()).layer[3] - 240) <= 8) { found = Date.now() - t0; break; } }
   t.check('…but they go when they’re really gone (2.5 s), and new bars are found within about a second', dropped === 360 && found > 0 && found <= 1600, JSON.stringify({ dropped, found }));
+  // (1.9.14) a dark scene makes the sides look like bars; when it brightens, those go again even though the real bars'
+  // edge wobbles by a point between looks (it used to have to read exactly the same five times: it could stay for good)
+  await t.page('window.__paint("#101010")'); await wait(1600);
+  const darkW = (await look()).layer[2];
+  await t.page('window.__paint("#e0204a"); window.__jitter(true)'); await wait(4200);
+  const back = (await look()).layer;
+  await t.page('window.__jitter(false)');
+  t.check('after a dark scene (sides taken for bars) the light goes back to the whole picture width, even with a wobbling bar edge', darkW < 600 && Math.abs(back[2] - 640) <= 4 && back[3] > 200 && back[3] < 270, JSON.stringify({ darkW, back }));
   await t.page('window.__bars(false)');
   await run({ fade: 0, edge: 60, text: 50, boxes: 0, thumbs: 50, res: 'high', brightness: 120, colors: 50 }); await wait(400);
   const pageLook = JSON.parse(await t.page(`JSON.stringify({ edge: getComputedStyle(document.getElementById('oto-ambient'), '::after').boxShadow, text: getComputedStyle(document.querySelector('ytd-watch-flexy')).textShadow, chip: getComputedStyle(document.documentElement).getPropertyValue('--yt-spec-badge-chip-background').trim(), detail: window.__otoAmbient.info().detail, filter: window.__otoAmbient.info().blur, x: getComputedStyle(document.querySelector('#oto-ambient .oa-mid')).filter })`));

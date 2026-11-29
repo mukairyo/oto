@@ -143,7 +143,7 @@ ${IMM} #masthead-container:not(:hover),${IMM} ytd-watch-flexy[theater] #columns:
   let drawn = 0; // frames drawn: Oto's window glow only takes a new one (1.9.10)
   let o = o0, enabled = false, userOff = false, timer = 0, lastDraw = 0, lastProbe = 0, video = null, rvfc = 0, shown = false, gone = 0;
   // 256 points across (enough that stretched copies don't look blocky, and small enough to draw several of them)
-  let W = 256, H = 144, crop = { x: 0, y: 0, w: 1, h: 1 }, cropSeen = '', cropCount = 0, geo = null, shape = '';
+  let W = 256, H = 144, crop = { x: 0, y: 0, w: 1, h: 1 }, cropSeen = null, cropCount = 0, geo = null, shape = '';
   cv.width = W; cv.height = H;
   const n = (v, lo, hi, d) => { v = Number(v); return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d; };
 
@@ -363,15 +363,20 @@ ${IMM} #masthead-container:not(:hover),${IMM} ytd-watch-flexy[theater] #columns:
     // (1.9.12) Found twice in a row (half a second apart) the bars are taken: quicker than before (1-2 s). Bars that get
     // smaller or go away must stay so for 2.5 s first: something moving over a bar for a moment (an animation, a
     // title) no longer drops them, and Fill doesn't blink black and back.
-    const cur = `${Math.round(crop.x * 96)},${Math.round(crop.y * 54)}`;
-    if (key === cur) { cropSeen = ''; cropCount = 0; return; }
-    if (key !== cropSeen) { cropSeen = key; cropCount = 1; return; }
-    const smaller = lx < Math.round(crop.x * 96) || ty < Math.round(crop.y * 54);
+    // (1.9.14) A bar's edge often wobbles by one point between looks (where bar and picture blend). Asking for the
+    // same answer five times in a row could then never be met, so bars wrongly found in a dark scene (dark sides look
+    // like bars) could stay for good: the light cut to a strip of the picture. Answers within one point count as
+    // the same now.
+    const near = (a, z) => Math.abs(a - z) <= 1, curX = Math.round(crop.x * 96), curY = Math.round(crop.y * 54);
+    if (near(lx, curX) && near(ty, curY)) { cropSeen = null; cropCount = 0; return; }
+    if (!cropSeen || !near(cropSeen.lx, lx) || !near(cropSeen.ty, ty)) { cropSeen = { lx, ty }; cropCount = 1; return; }
+    cropSeen = { lx: Math.min(cropSeen.lx, lx), ty: Math.min(cropSeen.ty, ty) }; // the smaller of the wobble: never cut picture
+    const smaller = cropSeen.lx < curX - 1 || cropSeen.ty < curY - 1;
     if (++cropCount < (smaller ? 5 : 2)) return;
-    cropSeen = ''; cropCount = 0;
+    const seen = cropSeen; cropSeen = null; cropCount = 0;
     // the small probe finds a bar's edge to within 2 % of the picture; one finer look finds it to the pixel, so Fill
     // leaves no thin black line along the picture and cuts none of it off
-    const fy = ty ? refine(true, ty / 54) : 0, fx = lx ? refine(false, lx / 96) : 0;
+    const fy = seen.ty ? refine(true, seen.ty / 54) : 0, fx = seen.lx ? refine(false, seen.lx / 96) : 0;
     const next = { x: fx, y: fy, w: 1 - 2 * fx, h: 1 - 2 * fy };
     if (next.x !== crop.x || next.y !== crop.y) { crop = next; place(); }
   };
@@ -406,7 +411,7 @@ ${IMM} #masthead-container:not(:hover),${IMM} ytd-watch-flexy[theater] #columns:
     for (const k of ['--oa-fade', '--oa-bright', '--oa-colors']) bars.style.setProperty(k, s.getPropertyValue(k)); // (the bar fill isn't inside the layer)
     const res = { low: [128, 72], high: [512, 288] }[o.res] || [256, 144];
     if (res[0] !== W) { W = res[0]; H = res[1]; cv.width = W; cv.height = H; shape = ''; if (shown) { place(); draw(); } }
-    if (!useCrop() && (crop.w !== 1 || crop.h !== 1)) { crop = { x: 0, y: 0, w: 1, h: 1 }; cropSeen = ''; if (shown) { place(); draw(); } }
+    if (!useCrop() && (crop.w !== 1 || crop.h !== 1)) { crop = { x: 0, y: 0, w: 1, h: 1 }; cropSeen = null; if (shown) { place(); draw(); } }
     // page look: text shadows, buttons and boxes, thumbnails (only what differs from YouTube's own)
     const text = n(o.text, 0, 100, 0), boxes = n(o.boxes, 0, 200, 100) / 100, thumbs = n(o.thumbs, 20, 100, 100) / 100;
     let css = '';
@@ -424,7 +429,7 @@ ${IMM} #masthead-container:not(:hover),${IMM} ytd-watch-flexy[theater] #columns:
   const show = (v) => {
     if (video !== v) {
       if (video && rvfc) { video.cancelVideoFrameCallback(rvfc); rvfc = 0; }
-      video = v; crop = { x: 0, y: 0, w: 1, h: 1 }; cropSeen = ''; lastProbe = 0;
+      video = v; crop = { x: 0, y: 0, w: 1, h: 1 }; cropSeen = null; lastProbe = 0;
     }
     if (!layer.isConnected) doc.body.prepend(layer);
     if (!style.isConnected) doc.head.appendChild(style);
