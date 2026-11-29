@@ -125,16 +125,16 @@ module.exports = async (t) => {
   // (1.9.9) the button's rays shine while the glow is on (still with reduced motion, as on the Windows test machine)
   a = JSON.parse(await t.page(`JSON.stringify((() => { const b = document.querySelector('.oto-amb-btn'), r = b && b.querySelector('.ray'); return { pressed: b && b.getAttribute('aria-pressed'), anim: r && getComputedStyle(r).animationName, still: matchMedia('(prefers-reduced-motion: reduce)').matches }; })())`));
   t.check('the ambient light button’s rays shine while the glow is on', a.pressed === 'true' && (a.still ? a.anim === 'none' : a.anim === 'oab-shine'), JSON.stringify(a));
-  // (1.9.9) Black bars: Fill covers them with the glow (above the video, in the picture's colours), Middle at half
-  // strength, Off leaves them black; it works even with "Ignore black bars" off
-  const barsLook = async () => JSON.parse(await t.page(`JSON.stringify((() => { const b = document.querySelector('.oto-amb-bars'); if (!b) return null; const c = b.querySelector('canvas'), d = c.getContext('2d').getImageData(96, 4, 1, 1).data, m = c.getContext('2d').getImageData(96, 54, 1, 1).data; return { op: +getComputedStyle(b).opacity, h: Math.round(b.getBoundingClientRect().height), inBox: b.parentElement === document.querySelector('video.html5-main-video').parentElement, bar: [d[0], d[1], d[2], d[3]], pic: m[3] }; })())`));
+  // (1.9.12) Black bars: Fill cuts the bars off the video so the light behind the player shows there (the same rays as
+  // at the sides); Middle darkens them by half over that light; Off leaves them black. Works with "Ignore black bars" off.
+  const barsLook = async () => JSON.parse(await t.page(`JSON.stringify((() => { const v = document.querySelector('video.html5-main-video'), b = document.querySelector('.oto-amb-bars'); let bar = null, pic = null; if (b) { const g = b.querySelector('canvas').getContext('2d'); bar = g.getImageData(96, 4, 1, 1).data[3]; pic = g.getImageData(96, 54, 1, 1).data[3]; } return { clear: document.documentElement.hasAttribute('oto-bars-clear'), clip: getComputedStyle(v).clipPath, player: getComputedStyle(document.getElementById('movie_player')).backgroundColor, op: b ? +getComputedStyle(b).opacity : 0, bar, pic }; })())`));
   await run({ fade: 0, barsFill: 100 }); await wait(3200);
   const bf = await barsLook();
   await run({ fade: 0, barsFill: 50 }); await wait(400);
   const bm = await barsLook();
   await run({ fade: 0, barsFill: 0 }); await wait(400);
   const bo = await barsLook();
-  t.check('Black bars at Fill covers the bars with the glow in the picture’s colour (not the picture itself); Middle at half strength; Off leaves them black', bf && bf.inBox && Math.abs(bf.op - 0.85) < 0.02 && bf.h === 360 && near(bf.bar.slice(0, 3), [224, 32, 74]) && bf.bar[3] === 255 && bf.pic === 0 && Math.abs(bm.bar[3] - 128) <= 3 && bo.op === 0, JSON.stringify({ bf, bm, bo }));
+  t.check('Black bars at Fill cuts the bars off the video so the light behind shows (60 px top and bottom here); Middle darkens them by half; Off leaves them black', bf.clear && /inset\(60px 0px( 60px 0px)?\)|inset\(60px 0px\)/.test(bf.clip) && bf.player === 'rgba(0, 0, 0, 0)' && bf.op === 0 && bm.clear && bm.op === 1 && Math.abs(bm.bar - 128) <= 3 && bm.pic === 0 && !bo.clear && bo.op === 0, JSON.stringify({ bf, bm, bo }));
   await t.page('window.__bars(false)');
   await run({ fade: 0, edge: 60, text: 50, boxes: 0, thumbs: 50, res: 'high', brightness: 120, colors: 50 }); await wait(400);
   const pageLook = JSON.parse(await t.page(`JSON.stringify({ edge: getComputedStyle(document.getElementById('oto-ambient'), '::after').boxShadow, text: getComputedStyle(document.querySelector('ytd-watch-flexy')).textShadow, chip: getComputedStyle(document.documentElement).getPropertyValue('--yt-spec-badge-chip-background').trim(), detail: window.__otoAmbient.info().detail, filter: window.__otoAmbient.info().blur, x: getComputedStyle(document.querySelector('#oto-ambient .oa-mid')).filter })`));

@@ -89,6 +89,9 @@ function otoYtAmbient(opts) {
   style.textContent = `
 html[oto-ambient] body,html[oto-ambient] ytd-app{background:transparent!important}
 html[oto-ambient] #cinematics,html[oto-ambient] #cinematics-container{display:none!important}
+/* (1.9.12) Black bars: the bars are cut off the video, so the light behind the player shows there: the same rays as on
+   the sides, going on up and down from the picture. (Fullscreen keeps a drawn fill: nothing behind the player shows.) */
+html[oto-ambient][oto-bars-clear] video.html5-main-video{clip-path:inset(var(--oab-t,0) var(--oab-r,0) var(--oab-b,0) var(--oab-l,0))!important}
 #oto-ambient{position:absolute;left:0;top:0;width:0;height:0;z-index:-1;pointer-events:none;opacity:0;transition:opacity var(--oa-fade,600ms) ease;contain:layout style size}
 #oto-ambient.on{opacity:var(--oa-strength,.85)}
 #oto-ambient .oa-wrap{position:absolute}
@@ -191,22 +194,37 @@ ${IMM} #masthead-container:not(:hover),${IMM} ytd-watch-flexy[theater] #columns:
     const box = video && video.parentElement, fs = !!doc.fullscreenElement;
     const area = fs ? pr : full;
     const sides = fs && (full.width < pr.width - 4 || full.height < pr.height - 4);
-    if (!shown || !box || !(sides || (fillAmt() && hasBars()))) { bars.style.opacity = '0'; bgeo = null; return; }
+    // in the page: cut the bars off the video and let the light behind show (dimmed for less than Fill, below)
+    const clear = !fs && shown && !!video && fillAmt() > 0 && hasBars();
+    if (clear) {
+      const E = video.getBoundingClientRect(), rs = root.style;
+      const P = { left: full.left + full.width * crop.x, top: full.top + full.height * crop.y, width: full.width * crop.w, height: full.height * crop.h };
+      rs.setProperty('--oab-t', `${Math.max(0, P.top - E.top).toFixed(1)}px`); rs.setProperty('--oab-b', `${Math.max(0, E.bottom - P.top - P.height).toFixed(1)}px`);
+      rs.setProperty('--oab-l', `${Math.max(0, P.left - E.left).toFixed(1)}px`); rs.setProperty('--oab-r', `${Math.max(0, E.right - P.left - P.width).toFixed(1)}px`);
+    }
+    if (clear !== root.hasAttribute('oto-bars-clear')) root.toggleAttribute('oto-bars-clear', clear);
+    const dim = clear && fillAmt() < 1;
+    if (!shown || !box || !(sides || dim)) { bars.style.opacity = '0'; bgeo = null; return; }
     if (bars.parentElement !== box) box.appendChild(bars);
     const br = box.getBoundingClientRect(), s = bars.style;
     s.left = `${area.left - br.left}px`; s.top = `${area.top - br.top}px`; s.width = `${area.width}px`; s.height = `${area.height}px`;
     const bb = Math.max(8, Math.round(Math.min(area.width, area.height) * 0.035)), kb = bb / (area.width / bcv.width);
     bpad = Math.ceil(kb * 2); if (bwork.width !== bcv.width + 2 * bpad) { bwork.width = bcv.width + 2 * bpad; bwork.height = bcv.height + 2 * bpad; }
     bfilt = `blur(${kb.toFixed(2)}px) saturate(${n(o.colors, 0, 200, 135) / 100}) brightness(${n(o.brightness, 50, 150, 100) / 100})`;
-    s.opacity = String(n(o.strength, 0, 100, 85) / 100);
+    s.opacity = dim ? '1' : String(n(o.strength, 0, 100, 85) / 100);
     const fx = (v, a, len) => (v - a) / len;
     const vid = { x: fx(full.left, area.left, area.width), y: fx(full.top, area.top, area.height), w: full.width / area.width, h: full.height / area.height };
-    bgeo = { vid, pic: { x: vid.x + vid.w * crop.x, y: vid.y + vid.h * crop.y, w: vid.w * crop.w, h: vid.h * crop.h } };
+    bgeo = { dim, vid, pic: { x: vid.x + vid.w * crop.x, y: vid.y + vid.h * crop.y, w: vid.w * crop.w, h: vid.h * crop.h } };
     drawBars();
   };
   const drawBars = () => {
     if (!bgeo) return;
     const BW = bcv.width, BH = bcv.height, { vid, pic } = bgeo, amt = hasBars() ? fillAmt() : 0;
+    if (bgeo.dim) { // in the page, less than Fill: the bars darkened over the light (drawn once, it doesn't move)
+      if (bgeo.done === amt) return;
+      bctx.clearRect(0, 0, BW, BH); bctx.fillStyle = `rgba(0,0,0,${(1 - amt).toFixed(3)})`; bctx.fillRect(0, 0, BW, BH); bctx.clearRect(BW * pic.x, BH * pic.y, BW * pic.w, BH * pic.h);
+      bgeo.done = amt; return;
+    }
     try {
       // the picture stretched over everything (and a little past, so the blur stays even at the edges), blurred
       bwctx.clearRect(0, 0, bwork.width, bwork.height); bwctx.drawImage(cv, 0, 0, W, H, 0, 0, bwork.width, bwork.height);
@@ -222,7 +240,7 @@ ${IMM} #masthead-container:not(:hover),${IMM} ytd-watch-flexy[theater] #columns:
     if (!plan) return;
     const { pad, rects, filt } = plan;
     try {
-      wctx.clearRect(0, 0, work.width, work.height);
+      wctx.clearRect(0, 0, work.width, work.height); wctx.imageSmoothingQuality = 'high'; // (a new canvas size resets it)
       for (const [x, y, w, h, rr] of rects) {
         if (rr > 0.6 && wctx.roundRect) { wctx.save(); wctx.beginPath(); wctx.roundRect(x + pad, y + pad, w, h, rr); wctx.clip(); wctx.drawImage(cv, x + pad, y + pad, w, h); wctx.restore(); }
         else wctx.drawImage(cv, x + pad, y + pad, w, h);
@@ -279,9 +297,10 @@ ${IMM} #masthead-container:not(:hover),${IMM} ytd-watch-flexy[theater] #columns:
     const blurPx = Math.max(Math.round(r.height * 0.0025 * n(o.blur, 0, 100, 30)), outer ? Math.round((r.width * step) / 2 * 0.34) : 0); // (no copies around the picture: nothing to melt)
     layer.style.setProperty('--oa-blur', `${blurPx}px`);
     // the small canvas: one point for every `k` pixels on screen, k about a third of the blur (finer shows nothing
-    // more once blurred); never more than 384 x 960 points
-    let k = Math.max(2, blurPx / 3);
-    k = Math.max(k, WW / 384, WH / 960);
+    // more once blurred); never more than 768 x 1600 points. (1.9.12) A sixth of the blur, not a third: with little
+    // blur the copies' edges showed as blocky lines once the picture was stretched.
+    let k = Math.max(1.5, blurPx / 6);
+    k = Math.max(k, WW / 768, WH / 1600);
     const gw = Math.max(1, Math.round(WW / k)), gh = Math.max(1, Math.round(WH / k)), kb = blurPx / k, pad = Math.ceil(kb * 3);
     const colors = n(o.colors, 0, 200, 135) / 100, bright = n(o.brightness, 50, 150, 100) / 100;
     const key = [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height), x0 | 0, y0 | 0, WW | 0, WH | 0, outer, step, blurPx, rad, colors, bright, n(o.fadeStart, -50, 100, 15), n(o.fadeCurve, 1, 100, 35)].join('|');
@@ -392,6 +411,7 @@ ${IMM} #masthead-container:not(:hover),${IMM} ytd-watch-flexy[theater] #columns:
     shown = false;
     layer.classList.remove('on');
     bars.style.opacity = '0';
+    root.removeAttribute('oto-bars-clear');
     if (video && rvfc) { video.cancelVideoFrameCallback(rvfc); rvfc = 0; }
     clearTimeout(gone);
     gone = setTimeout(() => { if (!shown) { root.removeAttribute('oto-ambient'); root.removeAttribute('oto-theater'); } }, n(o.fade, 0, 5000, 600));

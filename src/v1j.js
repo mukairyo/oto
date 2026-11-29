@@ -190,8 +190,8 @@ function ambFrameShow(f, box, zoom = 1) {
   const px = box.left + f.pic[0] * z, py = box.top + f.pic[1] * z, pw = f.pic[2] * z, ph = f.pic[3] * z, e = f.ex * z;
   const gw = pw + 2 * e, gh = ph + 2 * e;
   const blur = Math.max(24, f.blur * z); // never sharp over Oto
-  let k = Math.max(2, blur / 3);
-  k = Math.max(k, gw / 384, gh / 960);
+  let k = Math.max(1.5, blur / 6); // (1.9.12) finer: no blocky lines with little blur
+  k = Math.max(k, gw / 768, gh / 1600);
   const cw = Math.max(1, Math.round(gw / k)), ch = Math.max(1, Math.round(gh / k)), kb = blur / k, pad = Math.ceil(kb * 3);
   const [s0, s1] = AMBF.stacks;
   const key = [px, py, pw, ph, e, f.outer, f.inner, f.step, blur, f.colors, f.bright, f.fadeStart, f.fadeCurve].map((x) => Math.round(x * 100) / 100).join('|');

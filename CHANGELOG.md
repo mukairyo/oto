@@ -3,6 +3,11 @@
 What's new and what got fixed in each version of Oto. Oto updates itself — you'll see
 "Oto x.y.z is ready — Restart" a few seconds after opening it when a new version is out.
 
+## 1.9.12 — Black bars filled with the real light
+
+- **Black bars at Fill, done properly:** Fill used to lay a blurred, stretched copy of the picture over the bars. It looked like a smudged box with hard edges, not like light. Now Fill cuts the bars off the video itself, so the light behind the player shows there: the same rays as at the sides, carrying on up toward the top bar and down under the title, so the light comes out on all four sides. **Middle** darkens the bars by half over that light. In fullscreen, where nothing behind the player can show, it's still drawn in.
+- **No blocky lines in the glow:** since 1.9.10, with little blur the glow's streaks at the sides could show as stepped, blocky lines. The small picture the glow is drawn in is now twice as fine, so they're smooth again, like before 1.9.10.
+
 ## 1.9.11 — Ambient light finds black bars with a logo in them
 
 - **Glow from the picture, not the black bars:** many music videos have black bars with a small channel logo in one of them (NETTA's name in the corner, for example). Oto counted a bar as picture as soon as one point in it wasn't black, so the logo stopped it from finding the bars. The glow was then built from the bars too: dark streaks running through it and a grey light instead of the video's colours. A few light points in a bar are now allowed, so the glow starts where the picture starts and takes its colours again.
