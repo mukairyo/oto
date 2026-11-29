@@ -362,13 +362,16 @@ ${IMM} #masthead-container:not(:hover),${IMM} ytd-watch-flexy[theater] #columns:
     // real bars come in pairs: top and bottom (or left and right) alike. When they differ, something is over one of
     // them (a title, an animation): that look says nothing, and the bars stay as they are.
     const pair = (a, z) => (Math.abs(a - z) <= 1 ? Math.min(a, z) : null);
-    const ty = pair(t, b), lx = pair(l, rr);
+    let ty = pair(t, b), lx = pair(l, rr);
     if (ty === null || lx === null) return;
+    if (ty < 2) ty = 0; if (lx < 2) lx = 0; // a hair-thin dark edge isn't a bar (and would blink on and off)
     // (1.9.15) Bars that move (a scene where they slide in or out) are followed as they go: a small step from where
     // they are now is taken after two looks in a row (looks come every frame while they move); a big jump (a scene
     // change, a flash) must hold for 0.4 s first. A step of one point is the edge's usual wobble and changes nothing.
     const now = performance.now(), curX = Math.round(crop.x * 96), curY = Math.round(crop.y * 54);
-    if (Math.abs(lx - curX) <= 1 && Math.abs(ty - curY) <= 1) { cropSeen = null; cropCount = 0; return; }
+    // (bars going away for good is never a wobble: a last point of bar must still go)
+    const sameX = Math.abs(lx - curX) <= 1 && (lx === 0) === (crop.x === 0), sameY = Math.abs(ty - curY) <= 1 && (ty === 0) === (crop.y === 0);
+    if (sameX && sameY) { cropSeen = null; cropCount = 0; return; }
     barsMoved = now;
     if (cropSeen && Math.abs(cropSeen.lx - lx) <= 3 && Math.abs(cropSeen.ty - ty) <= 3) { cropSeen.lx = lx; cropSeen.ty = ty; cropCount++; }
     else { cropSeen = { lx, ty, since: now }; cropCount = 1; }
