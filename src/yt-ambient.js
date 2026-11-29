@@ -303,7 +303,7 @@ ${IMM} #masthead-container:not(:hover),${IMM} ytd-watch-flexy[theater] #columns:
     k = Math.max(k, WW / 768, WH / 1600);
     const gw = Math.max(1, Math.round(WW / k)), gh = Math.max(1, Math.round(WH / k)), kb = blurPx / k, pad = Math.ceil(kb * 3);
     const colors = n(o.colors, 0, 200, 135) / 100, bright = n(o.brightness, 50, 150, 100) / 100;
-    const key = [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height), x0 | 0, y0 | 0, WW | 0, WH | 0, outer, step, blurPx, rad, colors, bright, n(o.fadeStart, -50, 100, 15), n(o.fadeCurve, 1, 100, 35)].join('|');
+    const key = [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height), x0 | 0, y0 | 0, WW | 0, WH | 0, outer, step, blurPx, rad, colors, bright, n(o.fadeStart, -50, 100, 15), n(o.fadeCurve, 1, 100, 35), fillAmt() > 0, hasBars(), !!doc.fullscreenElement, Math.round(full.top), Math.round(full.height)].join('|');
     if (key !== planKey) {
       planKey = key;
       if (out.width !== gw || out.height !== gh) { out.width = gw; out.height = gh; }
@@ -313,15 +313,36 @@ ${IMM} #masthead-container:not(:hover),${IMM} ytd-watch-flexy[theater] #columns:
         const sx = Math.max(0.02, 1 + step * pos), sy = Math.max(0.02, 1 + step * pos * (r.width / r.height)), cw = r.width * sx, ch = r.height * sy;
         return [(cx - cw / 2) / k, (cy - ch / 2) / k, cw / k, ch / k, rad ? (rad * Math.min(sx, sy)) / k : 0];
       });
-      const sx0 = fadeStops(r.left - x0, r.width, ex), sy0 = fadeStops(r.top - y0, r.height, ey);
+      // (1.9.12) bars in the picture and Black bars Off: the light stays beside the video's bars, not past them (the bars
+      // stay black, and light beyond them, cut off from the picture, looked wrong)
+      const cut = (a, len) => [[a - 3, 0], [a, 1], [a + len, 1], [a + len + 3, 0]];
+      const offBars = !fillAmt() && hasBars() && !doc.fullscreenElement;
+      const sx0 = offBars && crop.x > 0 ? cut(full.left - x0, full.width) : fadeStops(r.left - x0, r.width, ex);
+      const sy0 = offBars && crop.y > 0 ? cut(full.top - y0, full.height) : fadeStops(r.top - y0, r.height, ey);
       plan = { info: { copies: rects.length, blur: `blur(${blurPx}px) saturate(${colors}) brightness(${bright})`, radius: rad, k }, pad, rects, filt: `blur(${kb.toFixed(2)}px) saturate(${colors}) brightness(${bright})`, gx: sx0 && fadeGrad(octx, sx0, k, false), gy: sy0 && fadeGrad(octx, sy0, k, true) };
       if (shown) drawLevels();
     }
     // The fade-out: full light up to `fadeStart` % of the spread, then fading along a curve to nothing at its end.
-    geo = { pic: [r.left, r.top, r.width, r.height], ex, ey, step, outer, inner: INNER };
+    const offB = !fillAmt() && hasBars() && !doc.fullscreenElement;
+    geo = { pic: [r.left, r.top, r.width, r.height], ex, ey, step, outer, inner: INNER, cut: offB ? [full.left, full.top, full.width, full.height] : null, cutX: offB && crop.x > 0, cutY: offB && crop.y > 0 };
   };
   // Black bars: about once a second a tiny copy of the frame is checked for dark rows and columns at its edges. A
   // change is only used once it has been seen twice in a row, so a dark scene doesn't make the glow jump.
+  const rcv = doc.createElement('canvas'), rctx = rcv.getContext('2d', { willReadFrequently: true });
+  const refine = (vertical, guess) => {
+    const L = 480, S = 48; // along the bars' direction: L points; across: S samples
+    rcv.width = vertical ? S : L; rcv.height = vertical ? L : S;
+    let d;
+    try { rctx.drawImage(video, 0, 0, rcv.width, rcv.height); d = rctx.getImageData(0, 0, rcv.width, rcv.height).data; } catch (e) { return guess; }
+    const dk = (i) => d[i] < 26 && d[i + 1] < 26 && d[i + 2] < 26;
+    const lineDark = (k) => { let light = 0; for (let j = 1; j < S - 1; j++) { const i = vertical ? (k * S + j) * 4 : (j * L + k) * 4; if (!dk(i) && ++light > 4) return false; } return true; };
+    const max = Math.round(L * 0.32);
+    let a = 0, z = 0;
+    while (a < max && lineDark(a)) a++;
+    while (z < max && lineDark(L - 1 - z)) z++;
+    const v = (Math.min(a, z) + 0.6) / L; // (+0.6: the line where bar and picture blend counts as bar)
+    return Math.abs(a - z) <= 3 && Math.abs(v - guess) < 0.04 ? v : guess;
+  };
   const findBars = () => {
     let d;
     try { pctx.drawImage(video, 0, 0, 96, 54); d = pctx.getImageData(0, 0, 96, 54).data; } catch (e) { return; } // protected video: keep as is
@@ -339,15 +360,25 @@ ${IMM} #masthead-container:not(:hover),${IMM} ytd-watch-flexy[theater] #columns:
     if (t >= 16 && b >= 16) return; // a (nearly) black frame says nothing
     const pair = (a, z) => (Math.abs(a - z) <= 1 ? Math.min(a, z) : 0); // real bars come in pairs
     const ty = pair(t, b), lx = pair(l, rr), key = `${lx},${ty}`;
+    // (1.9.12) Found twice in a row (half a second apart) the bars are taken: quicker than before (1-2 s). Bars that get
+    // smaller or go away must stay so for 2.5 s first: something moving over a bar for a moment (an animation, a
+    // title) no longer drops them, and Fill doesn't blink black and back.
+    const cur = `${Math.round(crop.x * 96)},${Math.round(crop.y * 54)}`;
+    if (key === cur) { cropSeen = ''; cropCount = 0; return; }
     if (key !== cropSeen) { cropSeen = key; cropCount = 1; return; }
-    if (++cropCount !== 2) return;
-    const next = { x: lx / 96, y: ty / 54, w: 1 - (2 * lx) / 96, h: 1 - (2 * ty) / 54 };
+    const smaller = lx < Math.round(crop.x * 96) || ty < Math.round(crop.y * 54);
+    if (++cropCount < (smaller ? 5 : 2)) return;
+    cropSeen = ''; cropCount = 0;
+    // the small probe finds a bar's edge to within 2 % of the picture; one finer look finds it to the pixel, so Fill
+    // leaves no thin black line along the picture and cuts none of it off
+    const fy = ty ? refine(true, ty / 54) : 0, fx = lx ? refine(false, lx / 96) : 0;
+    const next = { x: fx, y: fy, w: 1 - 2 * fx, h: 1 - 2 * fy };
     if (next.x !== crop.x || next.y !== crop.y) { crop = next; place(); }
   };
   const draw = () => {
     if (!video) return;
     const now = performance.now();
-    if (useCrop() && now - lastProbe > 1000) { lastProbe = now; findBars(); }
+    if (useCrop() && now - lastProbe > 500) { lastProbe = now; findBars(); }
     try {
       const vw = video.videoWidth, vh = video.videoHeight;
       ctx.drawImage(video, vw * crop.x, vh * crop.y, vw * crop.w, vh * crop.h, 0, 0, W, H);
@@ -534,7 +565,7 @@ ${IMM} #masthead-container:not(:hover),${IMM} ytd-watch-flexy[theater] #columns:
     try { sctx.drawImage(cv, 0, 0, 128, 72); d = sctx.getImageData(0, 0, 128, 72).data; } catch (e) { return null; }
     let bin = '';
     for (let i = 0; i < d.length; i += 4) bin += String.fromCharCode(d[i], d[i + 1], d[i + 2]);
-    return { n: tok, w: 128, h: 72, rgb: btoa(bin), pic: geo.pic.map((v) => Math.round(v)), ex: Math.round(geo.ex), step: geo.step, outer: geo.outer, inner: geo.inner,
+    return { n: tok, w: 128, h: 72, rgb: btoa(bin), pic: geo.pic.map((v) => Math.round(v)), cut: geo.cut ? geo.cut.map((v) => Math.round(v)) : null, cutX: !!geo.cutX, cutY: !!geo.cutY, ex: Math.round(geo.ex), step: geo.step, outer: geo.outer, inner: geo.inner,
       blur: Math.max(Math.round(geo.pic[3] * 0.0025 * n(o.blur, 0, 100, 30)), geo.outer ? Math.round((geo.pic[2] * geo.step) / 2 * 0.34) : 0), fadeStart: n(o.fadeStart, -50, 100, 15), fadeCurve: n(o.fadeCurve, 1, 100, 35),
       strength: n(o.strength, 0, 100, 85) / 100, bright: n(o.brightness, 50, 150, 100) / 100, colors: n(o.colors, 0, 200, 135) / 100 };
   };

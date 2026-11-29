@@ -194,7 +194,11 @@ function ambFrameShow(f, box, zoom = 1) {
   k = Math.max(k, gw / 768, gh / 1600);
   const cw = Math.max(1, Math.round(gw / k)), ch = Math.max(1, Math.round(gh / k)), kb = blur / k, pad = Math.ceil(kb * 3);
   const [s0, s1] = AMBF.stacks;
-  const key = [px, py, pw, ph, e, f.outer, f.inner, f.step, blur, f.colors, f.bright, f.fadeStart, f.fadeCurve].map((x) => Math.round(x * 100) / 100).join('|');
+  // (1.9.12) black bars left black (Black bars Off): no light past the video's bars, as in the page
+  const cut = Array.isArray(f.cut) && f.cut.length === 4 && f.cut.every((v) => ambNum(v, -20000, 20000)) ? f.cut : null;
+  const cx0 = cut ? box.left + cut[0] * z : 0, cy0 = cut ? box.top + cut[1] * z : 0, cw0 = cut ? cut[2] * z : 0, ch0 = cut ? cut[3] * z : 0;
+  const cutX = !!(cut && f.cutX === true), cutY = !!(cut && f.cutY === true);
+  const key = [px, py, pw, ph, e, f.outer, f.inner, f.step, blur, f.colors, f.bright, f.fadeStart, f.fadeCurve, cutX, cutY, cx0, cy0, cw0, ch0].map((x) => Math.round(Number(x) * 100) / 100).join('|');
   if (key !== AMBF.key) {
     AMBF.key = key;
     for (const st of AMBF.stacks) {
@@ -208,7 +212,9 @@ function ambFrameShow(f, box, zoom = 1) {
       const sx = Math.max(0.02, 1 + f.step * pos), sy = Math.max(0.02, 1 + f.step * pos * (pw / ph)), rw = pw * sx, rh = ph * sy;
       rects.push([(e + pw / 2 - rw / 2) / k, (e + ph / 2 - rh / 2) / k, rw / k, rh / k]);
     }
-    const sx0 = ambFadeStops(e, pw, e, f.fadeStart, f.fadeCurve), sy0 = ambFadeStops(e, ph, e, f.fadeStart, f.fadeCurve);
+    const hard = (a, len) => [[a - 3, 0], [a, 1], [a + len, 1], [a + len + 3, 0]];
+    const sx0 = cutX ? hard(cx0 - (px - e), cw0) : ambFadeStops(e, pw, e, f.fadeStart, f.fadeCurve);
+    const sy0 = cutY ? hard(cy0 - (py - e), ch0) : ambFadeStops(e, ph, e, f.fadeStart, f.fadeCurve);
     AMBF.plan = { info: { copies: rects.length, blur: `blur(${Math.round(blur)}px)` }, pad, rects, filt: `blur(${kb.toFixed(2)}px) saturate(${f.colors}) brightness(${f.bright})`, gx: sx0 && ambFadeGrad(s0.octx, sx0, k, false), gy: sy0 && ambFadeGrad(s0.octx, sy0, k, true) };
   }
   const P = AMBF.plan, W = AMBF.wctx, O = s0.octx;

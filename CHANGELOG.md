@@ -3,6 +3,12 @@
 What's new and what got fixed in each version of Oto. Oto updates itself — you'll see
 "Oto x.y.z is ready — Restart" a few seconds after opening it when a new version is out.
 
+## 1.9.13 — Black bars: quicker, steadier, and Off means off
+
+- **Fill comes on quicker and stays on:** Oto took 1–2 seconds to find a video's black bars. When something moved over a bar for a moment (an animation, a title), it dropped them and found them again a few seconds later, so Fill blinked black and back. Bars are now found in about half a second. If they look smaller or gone, they have to stay that way for 2.5 seconds before Oto lets them go.
+- **No thin black line along the picture:** Oto now finds the exact edge of the bars, to the pixel, so Fill leaves no black sliver at the picture's edge and doesn't cut any of the picture off.
+- **Black bars Off: no light past the bars:** with Off, the light used to go on above and below the black bars, cut off from the picture by them. Now it stays beside the video, next to the bars, and the bars stay black, as in your first picture. That applies to the glow around Oto's window too.
+
 ## 1.9.12 — Black bars filled with the real light
 
 - **Black bars at Fill, done properly:** Fill used to lay a blurred, stretched copy of the picture over the bars. It looked like a smudged box with hard edges, not like light. Now Fill cuts the bars off the video itself, so the light behind the player shows there: the same rays as at the sides, carrying on up toward the top bar and down under the title, so the light comes out on all four sides. **Middle** darkens the bars by half over that light. In fullscreen, where nothing behind the player can show, it's still drawn in.
