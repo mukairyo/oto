@@ -154,6 +154,13 @@ ${IMM} #masthead-container:not(:hover),${IMM} ytd-watch-flexy[theater] #columns:
     if (!/^\/watch/.test(location.pathname) || (!o.light && !root.hasAttribute('dark'))) return false;
     const p = player();
     if (!p || p.classList.contains('ytp-player-minimized')) return false;
+    // (1.9.16) no light when there's no picture to light from (cases the "Ambient light for YouTube" extension handles,
+    // checked against Oto's own): the video has ended and YouTube's end screen sits over it; autoplay is off and the
+    // video hasn't started (its thumbnail covers it); the video plays in a picture-in-picture window instead; a 360° video
+    if (p.classList.contains('ended-mode')) return false;
+    if (p.classList.contains('ytp-webgl-spherical')) return false; // a 360° video: what shows is a view drawn from the frame, not the frame
+    if (p.classList.contains('unstarted-mode')) { const th = p.querySelector('.ytp-cued-thumbnail-overlay'); if (th && getComputedStyle(th).display !== 'none') return false; }
+    if (doc.pictureInPictureElement && doc.pictureInPictureElement === p.querySelector('video.html5-main-video')) return false;
     const mode = doc.fullscreenElement ? 'fullscreen' : theaterNow() ? 'theater' : 'normal';
     if (o.layouts !== 'all' && o.layouts !== mode) return false;
     const v = p.querySelector('video.html5-main-video');
@@ -515,6 +522,15 @@ ${IMM} #masthead-container:not(:hover),${IMM} ytd-watch-flexy[theater] #columns:
   const check = () => { const v = usable(); if (v) show(v); else hide(); }; // show() also re-places the glow
   // a still picture (paused, seeking) still needs a fresh frame
   const still = (e) => { if (shown && e.target === video) draw(); };
+  // (1.9.16) YouTube keeps the same <video> for the next video, an ad, or a jump to elsewhere in this one. The bars
+  // found for what played before were kept until new looks changed them (the new video could be cut wrongly for a
+  // moment), and the light showed the old picture until the first new frame. Now they start over.
+  const fresh = (e) => {
+    if (e.target !== video) return;
+    barLooks.y.length = 0; barLooks.x.length = 0; cropSeen = null; lastProbe = 0;
+    if (e.type !== 'seeked' && (crop.x || crop.y)) { crop = { x: 0, y: 0, w: 1, h: 1 }; if (shown) place(); }
+    if (e.type === 'emptied') { try { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H); } catch (er) {} check(); }
+  };
   const scrolled = () => root.toggleAttribute('oto-scrolled', scrollY > 40);
   // G switches the glow off and on in this tab (not while typing, and not with Ctrl/Alt/Cmd)
   const keyG = (e) => {
@@ -527,8 +543,8 @@ ${IMM} #masthead-container:not(:hover),${IMM} ytd-watch-flexy[theater] #columns:
   };
   const tick = () => { check(); timer = setTimeout(tick, 700); }; // the page changes without telling (theatre mode, layout, new video)
   const events = [['resize', () => shown && place()], ['yt-navigate-finish', check], ['fullscreenchange', check], ['visibilitychange', check], ['scroll', scrolled], ['keydown', keyG]];
-  const add = () => { for (const [e, f] of events) addEventListener(e, f, { capture: true, passive: e !== 'keydown' }); doc.addEventListener('seeked', still, true); doc.addEventListener('loadeddata', still, true); scrolled(); tick(); };
-  const remove = () => { for (const [e, f] of events) removeEventListener(e, f, { capture: true }); doc.removeEventListener('seeked', still, true); doc.removeEventListener('loadeddata', still, true); clearTimeout(timer); hide(); root.removeAttribute('oto-scrolled'); };
+  const add = () => { for (const [e, f] of events) addEventListener(e, f, { capture: true, passive: e !== 'keydown' }); doc.addEventListener('seeked', still, true); doc.addEventListener('loadeddata', still, true); for (const ev of ['emptied', 'loadstart', 'seeked']) doc.addEventListener(ev, fresh, true); for (const ev of ['ended', 'enterpictureinpicture', 'leavepictureinpicture']) doc.addEventListener(ev, check, true); scrolled(); tick(); };
+  const remove = () => { for (const [e, f] of events) removeEventListener(e, f, { capture: true }); doc.removeEventListener('seeked', still, true); doc.removeEventListener('loadeddata', still, true); for (const ev of ['emptied', 'loadstart', 'seeked']) doc.removeEventListener(ev, fresh, true); for (const ev of ['ended', 'enterpictureinpicture', 'leavepictureinpicture']) doc.removeEventListener(ev, check, true); clearTimeout(timer); hide(); root.removeAttribute('oto-scrolled'); };
   // ---- the button in the player's controls and its small panel (built with the DOM: YouTube allows no HTML strings)
   const SVG = 'http://www.w3.org/2000/svg';
   const svgEl = (tag, at) => { const e = doc.createElementNS(SVG, tag); for (const k in at) e.setAttribute(k, at[k]); return e; };

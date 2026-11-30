@@ -140,6 +140,19 @@ module.exports = async (t) => {
   const off = await barsLook(), offAbove = await above();
   await run({ fade: 0, barsFill: 100 }); await wait(500);
   t.check('Black bars setting: Fill (normal) lights the bars, Middle darkens them by half over the light, Off keeps them black with no light past them', fillAbove > 60 && midClear && mid && mid.op === 1 && Math.abs(mid.bar - 128) <= 3 && mid.pic === 0 && !off.clear && offAbove >= 0 && offAbove < 10, JSON.stringify({ fillAbove, mid, midClear, off, offAbove }));
+  // (1.9.16) a new video (or an ad) in the same <video>: the bars start over; no light over YouTube's end screen, over a
+  // video that hasn't started (its thumbnail covering it), in picture-in-picture, or for a 360° video
+  await t.page("document.querySelector('video.html5-main-video').dispatchEvent(new Event('loadstart'))"); await wait(60);
+  const reset = await barsLook(); await wait(1200);
+  const refound = await barsLook();
+  const states = [];
+  for (const [set, unset] of [
+    ["document.getElementById('movie_player').classList.add('ended-mode')", "document.getElementById('movie_player').classList.remove('ended-mode')"],
+    ["(() => { const p = document.getElementById('movie_player'); p.classList.add('unstarted-mode'); const th = document.createElement('div'); th.className = 'ytp-cued-thumbnail-overlay'; th.id = 'oto-th'; p.appendChild(th); })()", "(() => { document.getElementById('movie_player').classList.remove('unstarted-mode'); document.getElementById('oto-th').remove(); })()"],
+    ["Object.defineProperty(document, 'pictureInPictureElement', { configurable: true, get: () => document.querySelector('video.html5-main-video') }); document.querySelector('video.html5-main-video').dispatchEvent(new Event('enterpictureinpicture'))", "delete document.pictureInPictureElement; document.querySelector('video.html5-main-video').dispatchEvent(new Event('leavepictureinpicture'))"],
+    ["document.getElementById('movie_player').classList.add('ytp-webgl-spherical')", "document.getElementById('movie_player').classList.remove('ytp-webgl-spherical')"],
+  ]) { await t.page(set); await wait(900); states.push((await look()).on); await t.page(unset); await wait(900); states.push((await look()).on); }
+  t.check('a new video starts the bars over (found again within a second); no light over the end screen, an unstarted video’s thumbnail, picture-in-picture or a 360° video', !reset.clear && refound.clear && states.join() === 'false,true,false,true,false,true,false,true', JSON.stringify({ reset: reset.clear, refound: refound.clear, states }));
   await t.page('window.__coverTop(true)'); await wait(1500);
   const covered = await barsLook();
   await t.page('window.__coverTop(false)');

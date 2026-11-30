@@ -12,6 +12,12 @@ What's new and what got fixed in each version of Oto. Oto updates itself — you
   - It looks twice as finely as before, and after bars stop moving it settles on their exact edge to the pixel.
 - **The Black bars setting is back:** it's a slider under Spread with Off, Middle and Fill, and **Fill** is the normal setting. With Fill, the light shows through the bars on all four sides. With Middle, the bars are darkened by half over the light. With Off, the bars stay black and the light stays beside them.
 - **Dark scenes can't make bars bigger:** the dark sides of a dark scene used to look like bars. Bars can't grow while the picture is dark any more, so the fill never cuts into a dark scene.
+- **A new video starts fresh:** YouTube plays the next video, an ad or a jump to elsewhere in a video in the same player. The bars found for what played before used to stay until new looks changed them, so the new video could be cut wrongly for a moment, and the light showed the old picture until the first new frame. Now the bars are looked for again from scratch.
+- **No light when there's no picture:** found by checking the cases that extension handles against Oto's own. The light now goes out:
+  - over YouTube's end screen when a video has finished (it used to stay lit with the last frame)
+  - when autoplay is off and the video hasn't started, so its thumbnail covers it
+  - while the video plays in a picture-in-picture window
+  - for 360° videos, where what you see is a view drawn from the video, not the video itself
 - **Animated bars, any direction:** bars that slide in or out, up and down or left and right, are followed as they move, even when they move quickly.
 
 ## 1.9.15 — Black bars always filled, and moving bars followed
