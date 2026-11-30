@@ -343,20 +343,23 @@ ${IMM} #masthead-container:not(:hover),${IMM} ytd-watch-flexy[theater] #columns:
   // Black bars: about once a second a tiny copy of the frame is checked for dark rows and columns at its edges. A
   // change is only used once it has been seen twice in a row, so a dark scene doesn't make the glow jump.
   const rcv = doc.createElement('canvas'), rctx = rcv.getContext('2d', { willReadFrequently: true });
-  const refine = (vertical, guess, strict) => {
+  // (1.9.18) each end on its own: [first, last] as fractions of the frame, null where the fine look finds no edge near
+  // the guess (or no guess was given)
+  const refine = (vertical, gA, gZ) => {
     const L = 480, S = 48; // along the bars' direction: L points; across: S samples
     rcv.width = vertical ? S : L; rcv.height = vertical ? L : S;
     let d;
-    try { rctx.drawImage(video, 0, 0, rcv.width, rcv.height); d = rctx.getImageData(0, 0, rcv.width, rcv.height).data; } catch (e) { return guess; }
+    try { rctx.drawImage(video, 0, 0, rcv.width, rcv.height); d = rctx.getImageData(0, 0, rcv.width, rcv.height).data; } catch (e) { return [null, null]; }
     const dk = (i) => d[i] < 26 && d[i + 1] < 26 && d[i + 2] < 26;
     const lineDark = (k) => { let light = 0; for (let j = 1; j < S - 1; j++) { const i = vertical ? (k * S + j) * 4 : (j * L + k) * 4; if (!dk(i) && ++light > 4) return false; } return true; };
-    const max = Math.round(L * 0.32);
-    let a = 0, z = 0;
-    while (a < max && lineDark(a)) a++;
-    while (z < max && lineDark(L - 1 - z)) z++;
-    const v = (Math.min(a, z) + 0.6) / L; // (+0.6: the line where bar and picture blend counts as bar)
-    const ok = Math.abs(a - z) <= 3 && Math.abs(v - guess) < 0.025;
-    return ok ? (v < 0.004 ? 0 : v) : (strict ? null : guess); // strict: null when the fine look doesn't find an edge there
+    const max = Math.round(L * 0.38);
+    const end = (g, fromEnd) => {
+      if (g === null || g === undefined) return null;
+      let k = 0; while (k < max && lineDark(fromEnd ? L - 1 - k : k)) k++;
+      const v = (k + 0.6) / L; // (+0.6: the line where bar and picture blend counts as bar)
+      return Math.abs(v - g) < 0.025 ? (v < 0.004 ? 0 : v) : null;
+    };
+    return [end(gA, false), end(gZ, true)];
   };
   // (1.9.16) Oto's black-bar finder, second version. Ideas learned from how the open-source "Ambient light for
   // YouTube" extension looks for bars (Ryo pointed at it); the code is Oto's own:
@@ -372,7 +375,7 @@ ${IMM} #masthead-container:not(:hover),${IMM} ytd-watch-flexy[theater] #columns:
   const FW = 192, FH = 108;
   const fcv = doc.createElement('canvas'); fcv.width = FW; fcv.height = FH;
   const fctx = fcv.getContext('2d', { willReadFrequently: true });
-  const barLooks = { y: [], x: [] };
+  const barLooks = { t: [], b: [], l: [], r: [] };
   let shift = 0, lastRefine = 0;
   const at = (axis, k, j) => (axis === 'y' ? (k * FW + j) * 4 : (j * FW + k) * 4); // k: across the bars, j: along them
   const barTone = (d, axis, end) => { // one end's outermost two lines
@@ -399,19 +402,21 @@ ${IMM} #masthead-container:not(:hover),${IMM} ytd-watch-flexy[theater] #columns:
     }
     return max;
   };
+  // (1.9.18) each end on its own: [first, last] in points, null for an end that says nothing. The two ends no longer have
+  // to match: bars moving up or down together, or only one of them sliding, were ignored until they matched again
+  // (the fill waited, then jumped).
   const readAxis = (d, axis) => {
     const c0 = barTone(d, axis, false), c1 = barTone(d, axis, true);
-    if (!c0 && !c1) return 0; // neither end's outermost lines are black: no bars that way
-    if (!c0 || !c1) return null; // one end black, the other not: something over one bar (or no bars): says nothing
+    if (!c0 && !c1) return [0, 0]; // neither end's outermost lines are black: no bars that way
     const along = axis === 'y' ? FW : FH, across = axis === 'y' ? FH : FW, a = [], z = [];
-    for (let n = 0; n < 7; n++) { const j = Math.round(along * (0.13 + 0.12 * n + 0.03 * shift)); a.push(edgeAt(d, axis, j, c0, false)); z.push(edgeAt(d, axis, j, c1, true)); }
-    const agree = (v) => { const m = [...v].sort((p, q) => p - q)[3], ok = v.filter((x) => Math.abs(x - m) <= 1); return ok.length >= 4 ? Math.min(...ok) : null; };
-    const A = agree(a), Z = agree(z), max = Math.round(across * 0.38);
-    if (A === null || Z === null) return null; // the lines disagree: unsure
-    if (A >= max && Z >= max) return null; // (nearly) all black: says nothing
-    if (Math.abs(A - Z) > 2) return null; // the ends disagree: something over one bar
-    const v = Math.min(A, Z); // the smaller end: never cut picture
-    return v < 2 ? 0 : v; // a hair-thin dark edge isn't a bar
+    for (let n = 0; n < 7; n++) { const j = Math.round(along * (0.13 + 0.12 * n + 0.03 * shift)); if (c0) a.push(edgeAt(d, axis, j, c0, false)); if (c1) z.push(edgeAt(d, axis, j, c1, true)); }
+    const agree = (v) => { if (!v.length) return null; const m = [...v].sort((p, q) => p - q)[3], ok = v.filter((x) => Math.abs(x - m) <= 1); return ok.length >= 4 ? Math.min(...ok) : null; };
+    const max = Math.round(across * 0.38);
+    let A = agree(a), Z = agree(z); // an end whose outermost lines aren't black (something over that bar) says nothing
+    if (A !== null && Z !== null && A >= max && Z >= max) return [null, null]; // (nearly) all black: says nothing
+    if (A !== null && A >= max) A = null; if (Z !== null && Z >= max) Z = null;
+    const thin = (v) => (v !== null && v < 2 ? 0 : v); // a hair-thin dark edge isn't a bar
+    return [thin(A), thin(Z)];
   };
   const darkPicture = (d, ty, lx) => { // the middle of the picture, inside the bars: is the scene dark?
     let sum = 0, n = 0;
@@ -426,9 +431,9 @@ ${IMM} #masthead-container:not(:hover),${IMM} ytd-watch-flexy[theater] #columns:
     // moving, each look a little away is taken at once; otherwise two looks in a row agreeing on a new size are enough,
     // when the fine look (refine) finds an edge right there too
     if (v !== cur && Math.abs(v - cur) <= 8) {
-      const vertical = axis === 'y', across = vertical ? FH : FW, prev = h.length >= 2 ? h[h.length - 2] : null;
+      const prev = h.length >= 2 ? h[h.length - 2] : null;
       const moving = performance.now() - barsMoved < 1500, twice = prev !== null && Math.abs(prev - v) <= 1 && Math.abs(prev - cur) > 0;
-      if ((moving || twice) && refine(vertical, v / across, true) !== null) return v;
+      if (moving || twice) return v; // (the fine look then checks the edge is really there)
     }
     if (h.length >= 3) { // moving the same way, a little each look: follow now (bars sliding in or out)
       const [p, q, r] = h.slice(-3);
@@ -442,40 +447,49 @@ ${IMM} #masthead-container:not(:hover),${IMM} ytd-watch-flexy[theater] #columns:
     let d;
     try { fctx.drawImage(video, 0, 0, FW, FH); d = fctx.getImageData(0, 0, FW, FH).data; } catch (e) { return; } // protected video: keep as is
     shift = (shift + 1) % 3;
-    const curY = Math.round(crop.y * FH), curX = Math.round(crop.x * FW);
-    let ty = readAxis(d, 'y'), lx = readAxis(d, 'x');
-    if (ty !== null && lx !== null && darkPicture(d, ty, lx)) { if (ty > curY + 1) ty = null; if (lx > curX + 1) lx = null; } // a dark scene can't grow them
-    const ny = decide('y', ty, curY), nx = decide('x', lx, curX);
-    const sameY = Math.abs(ny - curY) <= 1 && (ny === 0) === (crop.y === 0), sameX = Math.abs(nx - curX) <= 1 && (nx === 0) === (crop.x === 0);
-    if (sameY && sameX) { // settled: once a second, check the exact edge (after a slide the last look can be a point short)
-      const now = performance.now();
-      if ((crop.x || crop.y) && now - lastRefine > 1000) {
+    // the crop as four ends, in points: top, bottom, left, right
+    const cur = { t: Math.round(crop.y * FH), b: Math.round((1 - crop.y - crop.h) * FH), l: Math.round(crop.x * FW), r: Math.round((1 - crop.x - crop.w) * FW) };
+    const fr = { t: crop.y, b: 1 - crop.y - crop.h, l: crop.x, r: 1 - crop.x - crop.w };
+    const [t0, b0] = readAxis(d, 'y'), [l0, r0] = readAxis(d, 'x'), look = { t: t0, b: b0, l: l0, r: r0 };
+    const lo = (p, q) => (p === null ? q : q === null ? p : Math.min(p, q));
+    const ty = lo(t0, b0), lx = lo(l0, r0);
+    if (darkPicture(d, ty || 0, lx || 0)) for (const k in look) if (look[k] !== null && look[k] > cur[k] + 1) look[k] = null; // a dark scene can't grow them
+    const nx = {}; let moved = false;
+    for (const k of ['t', 'b', 'l', 'r']) { nx[k] = decide(k, look[k], cur[k]); if (Math.abs(nx[k] - cur[k]) > 1 || (nx[k] === 0) !== (fr[k] < 0.004)) moved = true; }
+    const now = performance.now();
+    if (!moved) { // settled: once a second, check the exact edges (after a slide the last look can be a point short)
+      if ((crop.x || crop.y || crop.w < 1 || crop.h < 1) && now - lastRefine > 1000) {
         lastRefine = now;
-        const fy = crop.y ? refine(true, crop.y) : 0, fx = crop.x ? refine(false, crop.x) : 0;
-        if (Math.abs(fy - crop.y) > 0.002 || Math.abs(fx - crop.x) > 0.002) { crop = { x: fx, y: fy, w: 1 - 2 * fx, h: 1 - 2 * fy }; place(); }
+        const [ft, fb] = refine(true, fr.t || null, fr.b || null), [fl, frr] = refine(false, fr.l || null, fr.r || null);
+        const got = { t: ft ?? fr.t, b: fb ?? fr.b, l: fl ?? fr.l, r: frr ?? fr.r };
+        if (['t', 'b', 'l', 'r'].some((k) => Math.abs(got[k] - fr[k]) > 0.002)) setCrop(got);
       }
       return;
     }
-    barsMoved = performance.now();
-    // the frame's edge to within one point; one finer look finds it to the pixel, so the fill leaves no thin black
-    // line along the picture and cuts none of it off
-    const fy = ny ? refine(true, ny / FH) : 0, fx = nx ? refine(false, nx / FW) : 0;
-    const next = { x: fx, y: fy, w: 1 - 2 * fx, h: 1 - 2 * fy };
+    // the frame's edges to within one point; one finer look finds them to the pixel, so the fill leaves no thin black
+    // line along the picture and cuts none of it off. An end the fine look can't find there stays as it was.
+    const want = (k, D) => (nx[k] ? nx[k] / D : 0);
+    const [ft, fb] = refine(true, want('t', FH), want('b', FH)), [fl, frr] = refine(false, want('l', FW), want('r', FW));
+    const pick = (f, k, D) => (f !== null ? f : nx[k] === 0 ? 0 : (Math.abs(nx[k] - cur[k]) <= 1 ? fr[k] : nx[k] / D));
+    const got = { t: pick(ft, 't', FH), b: pick(fb, 'b', FH), l: pick(fl, 'l', FW), r: pick(frr, 'r', FW) };
+    if (['t', 'b', 'l', 'r'].every((k) => Math.abs(got[k] - fr[k]) < 1e-4)) return;
+    barsMoved = now;
     // while the bars move the cut glides between looks over one frame's time (so it moves as smoothly as the bars)
     root.style.setProperty('--oab-tr', `${Math.round(1000 / n(o.fps, 5, 60, 30))}ms`);
-    if (next.x !== crop.x || next.y !== crop.y) { crop = next; place(); }
+    setCrop(got);
   };
+  const setCrop = (e) => { crop = { x: e.l, y: e.t, w: Math.max(0.05, 1 - e.l - e.r), h: Math.max(0.05, 1 - e.t - e.b) }; place(); };
 
   const draw = () => {
     if (!video) return;
     const now = performance.now();
-    if (useCrop() && now - lastProbe > (now - barsMoved < 1500 ? 0 : 150)) { lastProbe = now; findBars(); } // every frame while bars move
-    // (1.9.17) the crop on screen glides to the one found (about 60 ms to close most of the gap), so the fill and the
+    if (useCrop() && now - lastProbe > (now - barsMoved < 1500 ? 0 : 60)) { lastProbe = now; findBars(); } // every frame while bars move (1.9.18: every 60 ms otherwise, so a slide is caught at once)
+    // (1.9.17) the crop on screen glides to the one found (about 40 ms to close most of the gap), so the fill and the
     // light follow sliding bars smoothly instead of stepping from look to look
     if (sc !== crop) {
-      const a = 1 - Math.exp(-Math.min(200, now - (lastEase || now - 33)) / 60), g = (p, q) => (Math.abs(q - p) < 0.0008 ? q : p + (q - p) * a);
-      const nx = g(sc.x, crop.x), ny = g(sc.y, crop.y);
-      sc = nx === crop.x && ny === crop.y ? crop : { x: nx, y: ny, w: 1 - 2 * nx, h: 1 - 2 * ny };
+      const a = 1 - Math.exp(-Math.min(200, now - (lastEase || now - 33)) / 40), g = (p, q) => (Math.abs(q - p) < 0.0008 ? q : p + (q - p) * a);
+      const e = { x: g(sc.x, crop.x), y: g(sc.y, crop.y), w: g(sc.w, crop.w), h: g(sc.h, crop.h) };
+      sc = e.x === crop.x && e.y === crop.y && e.w === crop.w && e.h === crop.h ? crop : e;
       place();
     }
     lastEase = now;
@@ -524,7 +538,7 @@ ${IMM} #masthead-container:not(:hover),${IMM} ytd-watch-flexy[theater] #columns:
   const show = (v) => {
     if (video !== v) {
       if (video && rvfc) { video.cancelVideoFrameCallback(rvfc); rvfc = 0; }
-      video = v; crop = sc = { x: 0, y: 0, w: 1, h: 1 }; cropSeen = null; barLooks.y.length = 0; barLooks.x.length = 0; lastProbe = 0;
+      video = v; crop = sc = { x: 0, y: 0, w: 1, h: 1 }; cropSeen = null; for (const k in barLooks) barLooks[k].length = 0; lastProbe = 0;
     }
     if (!layer.isConnected) doc.body.prepend(layer);
     if (!style.isConnected) doc.head.appendChild(style);
@@ -555,7 +569,7 @@ ${IMM} #masthead-container:not(:hover),${IMM} ytd-watch-flexy[theater] #columns:
   // moment), and the light showed the old picture until the first new frame. Now they start over.
   const fresh = (e) => {
     if (e.target !== video) return;
-    barLooks.y.length = 0; barLooks.x.length = 0; cropSeen = null; lastProbe = 0;
+    for (const k in barLooks) barLooks[k].length = 0; cropSeen = null; lastProbe = 0;
     if (e.type !== 'seeked' && (crop.x || crop.y)) { crop = sc = { x: 0, y: 0, w: 1, h: 1 }; if (shown) place(); }
     if (e.type === 'emptied') { try { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H); } catch (er) {} check(); }
   };

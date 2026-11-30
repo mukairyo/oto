@@ -194,6 +194,19 @@ module.exports = async (t) => {
   const side = await sideNow();
   await t.page('window.__pillarAnim(0, 0, 1)'); await wait(1200); await t.page('window.__bars(true)');
   t.check('side bars that slide in are followed as they move, then held at their size', Math.max(...errs2.slice(4)) <= 26 && Math.abs(side - 80) <= 2, JSON.stringify({ errs2, side }));
+  // (1.9.18) each bar on its own: bars that move up together (the top one shrinks while the bottom one grows), and a
+  // single bar rising from the bottom, are followed as they move (the two ends used to have to match, so these waited)
+  const edges = async () => JSON.parse(await t.page(`JSON.stringify((() => { const s = getComputedStyle(document.documentElement), on = document.documentElement.hasAttribute('oto-bars-clear'); return on ? ['t', 'b'].map((k) => parseFloat(s.getPropertyValue('--oab-' + k)) || 0) : [0, 0]; })())`));
+  const follow = async (from, to, ms) => {
+    await t.page(`window.__asymAnim(${JSON.stringify(from)}, ${JSON.stringify(from)}, 1)`); await wait(1500);
+    await t.page(`window.__asymAnim(${JSON.stringify(from)}, ${JSON.stringify(to)}, ${ms})`); const errs = [], t0 = Date.now();
+    while (Date.now() - t0 < ms) { await wait(110); const e = await edges(); const real = JSON.parse(await t.page('JSON.stringify(window.__asymNow())')).map((v) => v * 2); errs.push(Math.round(Math.max(Math.abs(e[0] - real[0]), Math.abs(e[1] - real[1])))); }
+    await wait(900); return { errs, end: await edges() };
+  };
+  const up = await follow([40, 10], [10, 40], 1500), rise = await follow([0, 0], [0, 40], 1500);
+  await t.page('window.__asymAnim(null)'); await t.page('window.__bars(true)'); await wait(1200);
+  t.check('bars moving up together are followed as they move (top shrinks, bottom grows)', Math.max(...up.errs.slice(3)) <= 26 && Math.abs(up.end[0] - 20) <= 2 && Math.abs(up.end[1] - 80) <= 2, JSON.stringify(up));
+  t.check('a single bar rising from the bottom is followed as it moves', Math.max(...rise.errs.slice(4)) <= 26 && rise.end[0] === 0 && Math.abs(rise.end[1] - 80) <= 2, JSON.stringify(rise));
   // (1.9.14) a dark scene makes the sides look like bars; when it brightens, those go again even though the real bars'
   // edge wobbles by a point between looks (it used to have to read exactly the same five times: it could stay for good)
   await t.page('window.__paint("#101010")'); await wait(1600);
