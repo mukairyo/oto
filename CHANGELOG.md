@@ -10,6 +10,7 @@ What's new and what got fixed in each version of Oto. Oto updates itself — you
   - It follows seven lines across the frame, moved a little each time so the same logo isn't hit every time, from each edge inwards to where the picture starts. A letter or logo inside a bar is stepped over.
   - Most of those lines must agree, and so must the two ends. When something covers one bar (a title, an animation), that look is ignored and the bars stay as they are.
   - It looks twice as finely as before, and after bars stop moving it settles on their exact edge to the pixel.
+- **The Black bars setting is back:** it's a slider under Spread with Off, Middle and Fill, and **Fill** is the normal setting. With Fill, the light shows through the bars on all four sides. With Middle, the bars are darkened by half over the light. With Off, the bars stay black and the light stays beside them.
 - **Dark scenes can't make bars bigger:** the dark sides of a dark scene used to look like bars. Bars can't grow while the picture is dark any more, so the fill never cuts into a dark scene.
 - **Animated bars, any direction:** bars that slide in or out, up and down or left and right, are followed as they move, even when they move quickly.
 

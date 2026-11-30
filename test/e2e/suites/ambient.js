@@ -129,6 +129,17 @@ module.exports = async (t) => {
   await run({ fade: 0 }); await wait(1500);
   const bf = await barsLook();
   t.check('black bars are filled: cut off the video (60 px top and bottom here), the player see-through so the light shows', bf.clear && Math.abs(bf.t - 60) <= 1 && /inset\(/.test(bf.clip) && bf.player === 'rgba(0, 0, 0, 0)', JSON.stringify(bf));
+  // (1.9.16) the Black bars setting is back: Middle darkens the bars by half over the light, Off leaves them black with no
+  // light past them (above here)
+  const above = async () => Number(await t.page(`(() => { const c = document.querySelector('#oto-ambient .oa-out'), w = document.querySelector('#oto-ambient .oa-wrap').getBoundingClientRect(), v = document.querySelector('video.html5-main-video').getBoundingClientRect(); const x = Math.round((v.left + v.width / 2 - w.left) / w.width * c.width), y = Math.round((v.top - 24 - w.top) / w.height * c.height); return y < 0 ? -1 : c.getContext('2d').getImageData(x, y, 1, 1).data[3]; })()`));
+  const barCanvas = async () => JSON.parse(await t.page(`JSON.stringify((() => { const b = document.querySelector('.oto-amb-bars'); if (!b) return null; const g = b.querySelector('canvas').getContext('2d'); return { op: +getComputedStyle(b).opacity, bar: g.getImageData(96, 4, 1, 1).data[3], pic: g.getImageData(96, 54, 1, 1).data[3] }; })())`));
+  const fillAbove = await above();
+  await run({ fade: 0, barsFill: 50 }); await wait(500);
+  const mid = await barCanvas(), midClear = (await barsLook()).clear;
+  await run({ fade: 0, barsFill: 0 }); await wait(500);
+  const off = await barsLook(), offAbove = await above();
+  await run({ fade: 0, barsFill: 100 }); await wait(500);
+  t.check('Black bars setting: Fill (normal) lights the bars, Middle darkens them by half over the light, Off keeps them black with no light past them', fillAbove > 60 && midClear && mid && mid.op === 1 && Math.abs(mid.bar - 128) <= 3 && mid.pic === 0 && !off.clear && offAbove >= 0 && offAbove < 10, JSON.stringify({ fillAbove, mid, midClear, off, offAbove }));
   await t.page('window.__coverTop(true)'); await wait(1500);
   const covered = await barsLook();
   await t.page('window.__coverTop(false)');
@@ -261,5 +272,5 @@ module.exports = async (t) => {
     if (typeof shpClose === 'function') shpClose();
     return JSON.stringify(out);
   })()`);
-  t.check('Oto\'s YouTube page: ambient light switch, Strength/Blur/Spread sliders, fade/player-size/theme choices, changes saved', /"ranges":"Strength,Blur,Spread,Player sizes","segs":2,"strength":55/.test(panel), panel);
+  t.check('Oto\'s YouTube page: ambient light switch, Strength/Blur/Spread/Black bars sliders, fade/player-size/theme choices, changes saved', /"ranges":"Strength,Blur,Spread,Black bars,Player sizes","segs":2,"strength":55/.test(panel), panel);
 };
