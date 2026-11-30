@@ -137,11 +137,6 @@ ${IMM} #masthead-container:not(:hover),${IMM} ytd-watch-flexy[theater] #columns:
 .oto-amb-pop .ln button:hover{color:#eee}
 .oto-amb-pop .f{display:flex;justify-content:space-between;align-items:center;padding:8px 16px 2px;border-top:1px solid rgba(255,255,255,.1);margin-top:6px;font-size:11px;color:#999}
 .oto-amb-pop .f button{border:0;background:transparent;color:#e7dfd1;font:600 12px Roboto,Arial,sans-serif;cursor:pointer;padding:4px 0}
-.oto-amb-pop .r.bs{grid-template-columns:1fr auto}
-.oto-amb-pop .seg{display:flex;background:rgba(255,255,255,.1);border-radius:8px;padding:2px}
-.oto-amb-pop .seg button{border:0;background:transparent;color:#bbb;font:500 12px Roboto,Arial,sans-serif;padding:4px 12px;border-radius:6px;cursor:pointer}
-.oto-amb-pop .seg button:hover{color:#eee}
-.oto-amb-pop .seg button[aria-checked=true]{background:#e7dfd1;color:#131313}
 .oto-amb-pop.off .r{opacity:.45;pointer-events:none}`;
   let drawn = 0; // frames drawn: Oto's window glow only takes a new one (1.9.10)
   let o = o0, enabled = false, userOff = false, timer = 0, lastDraw = 0, lastProbe = 0, video = null, rvfc = 0, shown = false, gone = 0;
@@ -194,9 +189,9 @@ ${IMM} #masthead-container:not(:hover),${IMM} ytd-watch-flexy[theater] #columns:
   const bars = doc.createElement('div'), bcv = doc.createElement('canvas'), bctx = bcv.getContext('2d');
   bars.className = 'oto-amb-bars'; bcv.width = 192; bcv.height = 108; bars.appendChild(bcv);
   const bwork = doc.createElement('canvas'), bwctx = bwork.getContext('2d'); let bfilt = 'none', bpad = 0; // (1.9.10) blurred in the small canvas, not by CSS at full size
-  // (1.9.16) Black bars: Off or Fill, a quick switch in the panel on the player (not in Oto's settings). An older
-  // Middle choice counts as Fill.
-  const fillAmt = () => (n(o.barsFill, 0, 100, 100) < 50 ? 0 : 1);
+  // (1.9.16) Black bars: Off · Middle · Fill (Fill normally), a stepped slider in the panel on the player (not in Oto's
+  // settings); the bars are always looked for
+  const fillAmt = () => n(o.barsFill, 0, 100, 100) / 100;
   const useCrop = () => true;
   const hasBars = () => crop.w < 0.995 || crop.h < 0.995;
   // In fullscreen the same layer covers the whole screen: the empty space around the video gets the full glow, the
@@ -598,12 +593,18 @@ ${IMM} #masthead-container:not(:hover),${IMM} ytd-watch-flexy[theater] #columns:
   const layTrack = el('div', 'lt'); layTrack.append(layR, layTicks, layNames);
   lay.append(el('span', '', 'Player sizes'), layOut, layTrack);
   pop.appendChild(lay);
-  // (1.9.16) Black bars: Off (the bars stay black, the light beside them) or Fill (the light shows through them)
-  const bsRow = el('div', 'r bs'), seg = el('div', 'seg'), segB = {};
-  seg.setAttribute('role', 'radiogroup'); seg.setAttribute('aria-label', 'Black bars');
-  for (const [v, nm] of [[0, 'Off'], [100, 'Fill']]) { const b = el('button', '', nm); b.type = 'button'; b.setAttribute('role', 'radio'); b.addEventListener('click', () => change('barsFill', v)); segB[v] = b; seg.appendChild(b); }
-  bsRow.append(el('span', '', 'Black bars'), seg);
-  pop.appendChild(bsRow);
+  // (1.9.16) Black bars, a slider with three stops like Player sizes: Off (the bars stay black, the light beside them),
+  // Middle (darkened by half over the light), Fill (the light shows through them)
+  const BARS = [[0, 'Off'], [50, 'Middle'], [100, 'Fill']];
+  const bs = el('div', 'r ls'), bsR = el('input'), bsOut = el('span'), bsNames = el('div', 'ln');
+  bsR.type = 'range'; bsR.min = '0'; bsR.max = '2'; bsR.step = '1'; bsR.setAttribute('aria-label', 'Black bars');
+  const bsIdx = () => { const v = n(o.barsFill, 0, 100, 100); let best = 0; BARS.forEach(([x], i) => { if (Math.abs(x - v) < Math.abs(BARS[best][0] - v)) best = i; }); return best; };
+  bsR.addEventListener('input', () => { const [v, nm] = BARS[+bsR.value]; bsOut.textContent = nm; bsR.setAttribute('aria-valuetext', nm); change('barsFill', v); });
+  for (const [i, [, nm]] of BARS.entries()) { const b = el('button', '', nm); b.type = 'button'; b.style.left = `${(i / 2) * 100}%`; b.addEventListener('click', () => { bsR.value = String(i); bsR.dispatchEvent(new Event('input')); }); bsNames.appendChild(b); }
+  const bsTicks = el('div', 'tk'); for (let i = 0; i < 3; i++) { const t = el('i'); t.style.left = `${(i / 2) * 100}%`; bsTicks.appendChild(t); }
+  const bsTrack = el('div', 'lt'); bsTrack.append(bsR, bsTicks, bsNames);
+  bs.append(el('span', '', 'Black bars'), bsOut, bsTrack);
+  pop.appendChild(bs);
   const foot = el('div', 'f'), all = el('button', '', 'All settings');
   foot.append(el('span', '', 'Saved in Oto'), all);
   pop.appendChild(foot);
@@ -614,7 +615,8 @@ ${IMM} #masthead-container:not(:hover),${IMM} ytd-watch-flexy[theater] #columns:
     for (const k in ranges) { const [r, out] = ranges[k]; if (doc.activeElement !== r) r.value = String(o[k]); out.textContent = `${o[k]}%`; }
     if (doc.activeElement !== layR) layR.value = String(layIdx());
     layOut.textContent = LAYOUTS[layIdx()][1]; layR.setAttribute('aria-valuetext', LAYOUTS[layIdx()][1]);
-    const fill = fillAmt() > 0; segB[0].setAttribute('aria-checked', String(!fill)); segB[100].setAttribute('aria-checked', String(fill));
+    if (doc.activeElement !== bsR) bsR.value = String(bsIdx());
+    bsOut.textContent = BARS[bsIdx()][1]; bsR.setAttribute('aria-valuetext', BARS[bsIdx()][1]);
   };
   swB.addEventListener('click', () => change('on', !o.on));
   all.addEventListener('click', () => { wantOpen = true; pop.hidden = true; });

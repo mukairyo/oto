@@ -136,16 +136,17 @@ module.exports = async (t) => {
   await run({ fade: 0 }); await wait(1500);
   const bf = await barsLook();
   t.check('black bars are filled: cut off the video (60 px top and bottom here), the player see-through so the light shows', bf.clear && Math.abs(bf.t - 60) <= 1 && /inset\(/.test(bf.clip) && bf.player === 'rgba(0, 0, 0, 0)', JSON.stringify(bf));
-  // (1.9.16) Black bars Off (a switch in the panel on the player): the bars stay black, no light past them (above here);
-  // an old Middle choice counts as Fill
+  // (1.9.16) Black bars (a slider in the panel on the player): Middle darkens the bars by half over the light, Off leaves
+  // them black with no light past them (above here)
   const above = async () => Number(await t.page(`(() => { const c = document.querySelector('#oto-ambient .oa-out'), w = document.querySelector('#oto-ambient .oa-wrap').getBoundingClientRect(), v = document.querySelector('video.html5-main-video').getBoundingClientRect(); const x = Math.round((v.left + v.width / 2 - w.left) / w.width * c.width), y = Math.round((v.top - 24 - w.top) / w.height * c.height); return y < 0 ? -1 : c.getContext('2d').getImageData(x, y, 1, 1).data[3]; })()`));
+  const barCanvas = async () => JSON.parse(await t.page(`JSON.stringify((() => { const b = document.querySelector('.oto-amb-bars'); if (!b) return null; const g = b.querySelector('canvas').getContext('2d'); return { op: +getComputedStyle(b).opacity, bar: g.getImageData(96, 4, 1, 1).data[3], pic: g.getImageData(96, 54, 1, 1).data[3] }; })())`));
   const fillAbove = await above();
+  await run({ fade: 0, barsFill: 50 }); await wait(500);
+  const mid = await barCanvas(), midClear = (await barsLook()).clear;
   await run({ fade: 0, barsFill: 0 }); await wait(500);
   const off = await barsLook(), offAbove = await above();
-  await run({ fade: 0, barsFill: 50 }); await wait(500);
-  const oldMid = await barsLook();
   await run({ fade: 0, barsFill: 100 }); await wait(500);
-  t.check('Black bars Off keeps the bars black with no light past them; Fill (normal, and an old Middle choice) lights them', fillAbove > 60 && !off.clear && offAbove >= 0 && offAbove < 10 && oldMid.clear, JSON.stringify({ fillAbove, off, offAbove, oldMid }));
+  t.check('Black bars: Fill (normal) lights the bars, Middle darkens them by half over the light, Off keeps them black with no light past them', fillAbove > 60 && midClear && mid && mid.op === 1 && Math.abs(mid.bar - 128) <= 3 && mid.pic === 0 && !off.clear && offAbove >= 0 && offAbove < 10, JSON.stringify({ fillAbove, mid, midClear, off, offAbove }));
   // (1.9.16) a new video (or an ad) in the same <video>: the bars start over; no light over YouTube's end screen, over a
   // video that hasn't started (its thumbnail covering it), in picture-in-picture, or for a 360° video
   await t.page("document.querySelector('video.html5-main-video').dispatchEvent(new Event('loadstart'))"); await wait(60);
@@ -226,7 +227,7 @@ module.exports = async (t) => {
     await new Promise((x) => setTimeout(x, 200));
     return JSON.stringify({ open, sliders: [...pop.querySelectorAll('input[type=range]')].map((x) => x.getAttribute('aria-label')).join(','), opacity: getComputedStyle(document.getElementById('oto-ambient')).opacity, clicks: window.__playerClicks });
   })()`));
-  t.check('the button opens a small panel (switch, Strength, Blur, Spread, Brightness, Player sizes) that changes the glow at once', popRes.open && popRes.sliders === 'Strength,Blur,Spread,Brightness,Player sizes' && popRes.opacity === '0.4', JSON.stringify(popRes));
+  t.check('the button opens a small panel (switch, Strength, Blur, Spread, Brightness, Player sizes, Black bars) that changes the glow at once', popRes.open && popRes.sliders === 'Strength,Blur,Spread,Brightness,Player sizes,Black bars' && popRes.opacity === '0.4', JSON.stringify(popRes));
   t.check('…and clicks in the panel don\'t reach the video (no pause)', popRes.clicks === 0, `player clicks: ${popRes.clicks}`);
   await t.js('(() => { const v = V.get(activeTab().id); v.ytAmbient = true; })()');
   await t.js('ytAmbTakeFrom(V.get(activeTab().id))');
@@ -238,12 +239,10 @@ module.exports = async (t) => {
   await t.page(`(() => { const r = document.querySelector('.oto-amb-pop input[aria-label="Player sizes"]'); r.value = '0'; r.dispatchEvent(new Event('input')); })()`); await wait(200);
   await t.js('ytAmbTakeFrom(V.get(activeTab().id))');
   t.check('…and its Player sizes slider (All · Normal · Theatre · Fullscreen) too', lay === 'fullscreen' && (await t.js('ytAmb().layouts')) === 'all', String(lay));
-  // (1.9.16) the panel's Black bars switch: Off · Fill, saved in Oto
-  const segPick = async (nm) => { await t.page(`[...document.querySelectorAll('.oto-amb-pop .seg button')].find((b) => b.textContent === '${nm}').click(), 1`); await wait(500); await t.js('ytAmbTakeFrom(V.get(activeTab().id))'); return { clear: (await barsLook()).clear, saved: await t.js('ytAmb().barsFill'), on: await t.page(`[...document.querySelectorAll('.oto-amb-pop .seg button')].map((b) => b.textContent + ':' + b.getAttribute('aria-checked')).join(',')`) }; };
-  await t.page('window.__bars(true), 1'); await wait(1500);
-  const bOff = await segPick('Off'), bFill = await segPick('Fill');
-  await t.page('window.__bars(false), 1');
-  t.check('…and its Black bars switch (Off · Fill) changes the bars at once and is saved', !bOff.clear && bOff.saved === 0 && bOff.on === 'Off:true,Fill:false' && bFill.clear && bFill.saved === 100 && bFill.on === 'Off:false,Fill:true', JSON.stringify({ bOff, bFill }));
+  // (1.9.16) the panel's Black bars slider (Off · Middle · Fill) is saved too
+  const bsSet = async (i) => { await t.page(`(() => { const r = document.querySelector('.oto-amb-pop input[aria-label="Black bars"]'); r.value = '${i}'; r.dispatchEvent(new Event('input')); })()`); await wait(200); await t.js('ytAmbTakeFrom(V.get(activeTab().id))'); return t.js('ytAmb().barsFill'); };
+  const bs0 = await bsSet(0), bs1 = await bsSet(1), bs2 = await bsSet(2);
+  t.check('…and its Black bars slider (Off · Middle · Fill) too', bs0 === 0 && bs1 === 50 && bs2 === 100, `${bs0},${bs1},${bs2}`);
   t.check('…keeping only known settings with sensible values (junk from a page is dropped)', (await t.js(`JSON.stringify(ytAmbClean({ strength: 9999, blur: 'x', evil: 1, layouts: 'bad', on: 'yes', __proto__: { on: false } }))`)) === '{"strength":100}');
   await t.page(`(() => { const pop = document.querySelector('.oto-amb-pop'); pop.querySelector('.sw').click(); })()`); await wait(400);
   const offNow = JSON.parse(await t.page(`JSON.stringify({ glow: document.getElementById('oto-ambient').classList.contains('on'), btn: !!document.querySelector('.oto-amb-btn'), pressed: document.querySelector('.oto-amb-btn').getAttribute('aria-pressed') })`));
