@@ -456,11 +456,13 @@ ${IMM} #masthead-container:not(:hover),${IMM} ytd-watch-flexy[theater] #columns:
     for (const k of ['t', 'b', 'l', 'r']) { nx[k] = decide(k, look[k], cur[k]); if (Math.abs(nx[k] - cur[k]) > 1 || (nx[k] === 0) !== (fr[k] < 0.004)) moved = true; }
     const now = performance.now();
     if (!moved) { // settled: once a second, check the exact edges (after a slide the last look can be a point short)
-      if ((crop.x || crop.y || crop.w < 1 || crop.h < 1) && now - lastRefine > 1000) {
+      // (1.9.18) right after bars moved, every look: a slow slide changes less than a point between looks, so it was only
+      // caught up in steps, and could end a point short for a second
+      if ((crop.x || crop.y || crop.w < 1 || crop.h < 1) && now - lastRefine > (now - barsMoved < 1500 ? 0 : 1000)) {
         lastRefine = now;
         const [ft, fb] = refine(true, fr.t || null, fr.b || null), [fl, frr] = refine(false, fr.l || null, fr.r || null);
         const got = { t: ft ?? fr.t, b: fb ?? fr.b, l: fl ?? fr.l, r: frr ?? fr.r };
-        if (['t', 'b', 'l', 'r'].some((k) => Math.abs(got[k] - fr[k]) > 0.002)) setCrop(got);
+        if (['t', 'b', 'l', 'r'].some((k) => Math.abs(got[k] - fr[k]) > 0.002)) { barsMoved = now; setCrop(got); }
       }
       return;
     }
@@ -493,7 +495,16 @@ ${IMM} #masthead-container:not(:hover),${IMM} ytd-watch-flexy[theater] #columns:
     lastEase = now;
     try {
       const vw = video.videoWidth, vh = video.videoHeight;
-      ctx.drawImage(video, vw * sc.x, vh * sc.y, vw * sc.w, vh * sc.h, 0, 0, W, H);
+      if (!fillAmt() && hasBars() && !doc.fullscreenElement) {
+        // (1.9.18) Black bars Off, like the "Ambient light for YouTube" extension but softer: the light is made from the
+        // whole video, bars and all, so it comes from where the picture is and the space beside the bars stays dim.
+        // Where the bars are, a quarter-bright stretch of the picture instead of pure black, so the light fades into
+        // those sides gently (pure black left hard dark wedges beside the light).
+        const px = vw * sc.x, py = vh * sc.y, pw = vw * sc.w, ph = vh * sc.h;
+        ctx.drawImage(video, px, py, pw, ph, 0, 0, W, H);
+        ctx.fillStyle = 'rgba(0,0,0,0.75)'; ctx.fillRect(0, 0, W, H);
+        ctx.drawImage(video, px, py, pw, ph, W * sc.x, H * sc.y, W * sc.w, H * sc.h);
+      } else ctx.drawImage(video, vw * sc.x, vh * sc.y, vw * sc.w, vh * sc.h, 0, 0, W, H);
     } catch (e) {}
     if (!doc.fullscreenElement) drawLevels();
     drawBars();
