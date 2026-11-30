@@ -280,7 +280,14 @@ ${IMM} #masthead-container:not(:hover),${IMM} ytd-watch-flexy[theater] #columns:
     // The copies: how many and how big. Each is `step` % of the picture bigger than the last; widths grow by that much
     // of the picture's width and heights by the same number of pixels, so the light reaches equally far on every side.
     // Two smaller copies sit under the picture: blurred, they make the light right at its edge as strong as the picture.
-    const step = n(o.step, 1, 60, 12) / 100, outer = Math.min(46, Math.round(n(o.spread, 0, 400, 100) / 100 / step)), INNER = 2;
+    // Spread up to 100%: more copies, each one `step` bigger. (1.9.16) Above 100%: the same copies, set further apart.
+    // Adding more copies the same distance apart changed nothing that could be seen: each spot shows the nearest copy, so
+    // the light beside the picture looked the same at 400% as at 100%, only reaching past the window. Copies further
+    // apart are bigger zooms of the picture, so its colours reach further out.
+    const step0 = n(o.step, 1, 60, 12) / 100, sp = n(o.spread, 0, 400, 100) / 100, INNER = 2;
+    let outer = Math.min(46, Math.round(Math.min(sp, 1) / step0)), step = step0;
+    if (sp > 1 && outer) { step = step0 * sp; if (step > 0.6) { outer = Math.min(46, Math.ceil((outer * step) / 0.6)); step = (step0 * sp * Math.round(1 / step0)) / outer; } }
+    const istep = step0; // the copies inside the picture keep the small step
     const want = `${outer}|${step}|${W}x${H}`;
     if (want !== shape) {
       shape = want;
@@ -316,7 +323,7 @@ ${IMM} #masthead-container:not(:hover),${IMM} ytd-watch-flexy[theater] #columns:
       if (work.width !== gw + 2 * pad || work.height !== gh + 2 * pad) { work.width = gw + 2 * pad; work.height = gh + 2 * pad; }
       const cx = r.left - x0 + r.width / 2, cy = r.top - y0 + r.height / 2;
       const rects = levels.map(({ pos }) => {
-        const sx = Math.max(0.02, 1 + step * pos), sy = Math.max(0.02, 1 + step * pos * (r.width / r.height)), cw = r.width * sx, ch = r.height * sy;
+        const st = pos > 0 ? step : istep, sx = Math.max(0.02, 1 + st * pos), sy = Math.max(0.02, 1 + st * pos * (r.width / r.height)), cw = r.width * sx, ch = r.height * sy;
         return [(cx - cw / 2) / k, (cy - ch / 2) / k, cw / k, ch / k, rad ? (rad * Math.min(sx, sy)) / k : 0];
       });
       // (1.9.12) bars in the picture and Black bars Off: the light stays beside the video's bars, not past them (the bars
@@ -325,12 +332,12 @@ ${IMM} #masthead-container:not(:hover),${IMM} ytd-watch-flexy[theater] #columns:
       const offBars = !fillAmt() && hasBars() && !doc.fullscreenElement;
       const sx0 = offBars && crop.x > 0 ? cut(full.left - x0, full.width) : fadeStops(r.left - x0, r.width, ex);
       const sy0 = offBars && crop.y > 0 ? cut(full.top - y0, full.height) : fadeStops(r.top - y0, r.height, ey);
-      plan = { info: { copies: rects.length, blur: `blur(${blurPx}px) saturate(${colors}) brightness(${bright})`, radius: rad, k }, pad, rects, filt: `blur(${kb.toFixed(2)}px) saturate(${colors}) brightness(${bright})`, gx: sx0 && fadeGrad(octx, sx0, k, false), gy: sy0 && fadeGrad(octx, sy0, k, true) };
+      plan = { info: { copies: rects.length, step: Math.round(step * 1000) / 1000, blur: `blur(${blurPx}px) saturate(${colors}) brightness(${bright})`, radius: rad, k }, pad, rects, filt: `blur(${kb.toFixed(2)}px) saturate(${colors}) brightness(${bright})`, gx: sx0 && fadeGrad(octx, sx0, k, false), gy: sy0 && fadeGrad(octx, sy0, k, true) };
       if (shown) drawLevels();
     }
     // The fade-out: full light up to `fadeStart` % of the spread, then fading along a curve to nothing at its end.
     const offB = !fillAmt() && hasBars() && !doc.fullscreenElement;
-    geo = { pic: [r.left, r.top, r.width, r.height], ex, ey, step, outer, inner: INNER, cut: offB ? [full.left, full.top, full.width, full.height] : null, cutX: offB && crop.x > 0, cutY: offB && crop.y > 0 };
+    geo = { pic: [r.left, r.top, r.width, r.height], ex, ey, step, istep, outer, inner: INNER, cut: offB ? [full.left, full.top, full.width, full.height] : null, cutX: offB && crop.x > 0, cutY: offB && crop.y > 0 };
   };
   // Black bars: about once a second a tiny copy of the frame is checked for dark rows and columns at its edges. A
   // change is only used once it has been seen twice in a row, so a dark scene doesn't make the glow jump.
@@ -646,7 +653,7 @@ ${IMM} #masthead-container:not(:hover),${IMM} ytd-watch-flexy[theater] #columns:
     try { sctx.drawImage(cv, 0, 0, 128, 72); d = sctx.getImageData(0, 0, 128, 72).data; } catch (e) { return null; }
     let bin = '';
     for (let i = 0; i < d.length; i += 4) bin += String.fromCharCode(d[i], d[i + 1], d[i + 2]);
-    return { n: tok, w: 128, h: 72, rgb: btoa(bin), pic: geo.pic.map((v) => Math.round(v)), cut: geo.cut ? geo.cut.map((v) => Math.round(v)) : null, cutX: !!geo.cutX, cutY: !!geo.cutY, ex: Math.round(geo.ex), step: geo.step, outer: geo.outer, inner: geo.inner,
+    return { n: tok, w: 128, h: 72, rgb: btoa(bin), pic: geo.pic.map((v) => Math.round(v)), cut: geo.cut ? geo.cut.map((v) => Math.round(v)) : null, cutX: !!geo.cutX, cutY: !!geo.cutY, ex: Math.round(geo.ex), step: geo.step, istep: geo.istep, outer: geo.outer, inner: geo.inner,
       blur: Math.max(Math.round(geo.pic[3] * 0.0025 * n(o.blur, 0, 100, 30)), geo.outer ? Math.round((geo.pic[2] * geo.step) / 2 * 0.34) : 0), fadeStart: n(o.fadeStart, -50, 100, 15), fadeCurve: n(o.fadeCurve, 1, 100, 35),
       strength: n(o.strength, 0, 100, 85) / 100, bright: n(o.brightness, 50, 150, 100) / 100, colors: n(o.colors, 0, 200, 135) / 100 };
   };

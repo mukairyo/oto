@@ -62,6 +62,13 @@ module.exports = async (t) => {
   const pageW = await t.page('document.documentElement.clientWidth');
   const ctxMode = await t.page(`JSON.stringify(document.querySelector('#oto-ambient canvas').getContext('2d').getContextAttributes())`);
   t.check('spread 400% reaches far past the picture but stays inside the page (no hard line at the window edge), blur 100% is the softest', a.canvas[0] >= 0 && a.canvas[0] + a.canvas[2] <= pageW && a.canvas[1] >= 0 && a.canvas[3] > a.layer[3] * 1.6 && /blur\(90px\)/.test(a.blur), `glow ${a.canvas} layer ${a.layer} page width ${pageW} ${a.blur}`);
+  // (1.9.16) above 100% the same copies are set further apart: more copies the same distance apart looked exactly like 100%
+  // beside the picture (each spot shows the nearest copy), so 400% only reached past the window
+  const st400 = JSON.parse(await t.page('JSON.stringify(window.__otoAmbient.info())'));
+  await run({ spread: 100 }); await wait(200);
+  const st100 = JSON.parse(await t.page('JSON.stringify(window.__otoAmbient.info())'));
+  await run({ spread: 400 }); await wait(200);
+  t.check('spread above 100% spreads the picture’s colours further out: the same 8 copies, 4x further apart at 400%', st100.copies === 11 && st400.copies === 11 && st100.step === 0.12 && st400.step === 0.48, `100%: ${st100.copies} copies step ${st100.step}; 400%: ${st400.copies} copies step ${st400.step}`);
   t.check('the glow canvas is an ordinary one (a low-latency canvas can skip the blur on Windows and show stripes)', JSON.parse(ctxMode).desynchronized === false, ctxMode);
 
   // YouTube's top bar lets the light through (its frosted glass would blur the colours into grey)

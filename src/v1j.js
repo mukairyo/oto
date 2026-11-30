@@ -139,7 +139,7 @@ function ambFrameValid(f) {
   if (typeof f.rgb !== 'string' || f.rgb.length !== f.w * f.h * 4 || !/^[A-Za-z0-9+/]+=*$/.test(f.rgb)) return false;
   if (!Array.isArray(f.pic) || f.pic.length !== 4 || !f.pic.every((v) => ambNum(v, -20000, 20000)) || f.pic[2] < 1 || f.pic[3] < 1) return false;
   if (!Number.isInteger(f.outer) || f.outer < 0 || f.outer > 46 || !Number.isInteger(f.inner) || f.inner < 0 || f.inner > 4) return false;
-  return ambNum(f.ex, 0, 40000) && ambNum(f.step, 0.01, 0.6) && ambNum(f.blur, 0, 400) && ambNum(f.fadeStart, -50, 100) && ambNum(f.fadeCurve, 1, 100)
+  return ambNum(f.ex, 0, 40000) && ambNum(f.step, 0.01, 0.6) && (f.istep === undefined || ambNum(f.istep, 0.01, 0.6)) && ambNum(f.blur, 0, 400) && ambNum(f.fadeStart, -50, 100) && ambNum(f.fadeCurve, 1, 100)
     && ambNum(f.strength, 0, 1) && ambNum(f.bright, 0.5, 1.5) && ambNum(f.colors, 0, 2);
 }
 // the same fade as stops [px, strength], for a canvas gradient (1.9.10)
@@ -198,7 +198,7 @@ function ambFrameShow(f, box, zoom = 1) {
   const cut = Array.isArray(f.cut) && f.cut.length === 4 && f.cut.every((v) => ambNum(v, -20000, 20000)) ? f.cut : null;
   const cx0 = cut ? box.left + cut[0] * z : 0, cy0 = cut ? box.top + cut[1] * z : 0, cw0 = cut ? cut[2] * z : 0, ch0 = cut ? cut[3] * z : 0;
   const cutX = !!(cut && f.cutX === true), cutY = !!(cut && f.cutY === true);
-  const key = [px, py, pw, ph, e, f.outer, f.inner, f.step, blur, f.colors, f.bright, f.fadeStart, f.fadeCurve, cutX, cutY, cx0, cy0, cw0, ch0].map((x) => Math.round(Number(x) * 100) / 100).join('|');
+  const key = [px, py, pw, ph, e, f.outer, f.inner, f.step, f.istep || 0, blur, f.colors, f.bright, f.fadeStart, f.fadeCurve, cutX, cutY, cx0, cy0, cw0, ch0].map((x) => Math.round(Number(x) * 100) / 100).join('|');
   if (key !== AMBF.key) {
     AMBF.key = key;
     for (const st of AMBF.stacks) {
@@ -209,7 +209,7 @@ function ambFrameShow(f, box, zoom = 1) {
     if (AMBF.work.width !== cw + 2 * pad || AMBF.work.height !== ch + 2 * pad) { AMBF.work.width = cw + 2 * pad; AMBF.work.height = ch + 2 * pad; }
     const rects = [];
     for (let pos = f.outer; pos >= -f.inner; pos--) { // biggest first, smaller copies on top
-      const sx = Math.max(0.02, 1 + f.step * pos), sy = Math.max(0.02, 1 + f.step * pos * (pw / ph)), rw = pw * sx, rh = ph * sy;
+      const st = pos > 0 ? f.step : (f.istep || f.step), sx = Math.max(0.02, 1 + st * pos), sy = Math.max(0.02, 1 + st * pos * (pw / ph)), rw = pw * sx, rh = ph * sy;
       rects.push([(e + pw / 2 - rw / 2) / k, (e + ph / 2 - rh / 2) / k, rw / k, rh / k]);
     }
     const hard = (a, len) => [[a - 3, 0], [a, 1], [a + len, 1], [a + len + 3, 0]];
