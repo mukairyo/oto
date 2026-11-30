@@ -137,16 +137,16 @@ module.exports = async (t) => {
   const bf = await barsLook();
   t.check('black bars are filled: cut off the video (60 px top and bottom here), the player see-through so the light shows', bf.clear && Math.abs(bf.t - 60) <= 1 && /inset\(/.test(bf.clip) && bf.player === 'rgba(0, 0, 0, 0)', JSON.stringify(bf));
   // (1.9.16) Black bars (a slider in the panel on the player): Middle darkens the bars by half over the light, Off leaves
-  // them black with no light past them (above here)
+  // them black (1.9.18: with the light still spreading out past them, laid around the whole video)
   const above = async () => Number(await t.page(`(() => { const c = document.querySelector('#oto-ambient .oa-out'), w = document.querySelector('#oto-ambient .oa-wrap').getBoundingClientRect(), v = document.querySelector('video.html5-main-video').getBoundingClientRect(); const x = Math.round((v.left + v.width / 2 - w.left) / w.width * c.width), y = Math.round((v.top - 24 - w.top) / w.height * c.height); return y < 0 ? -1 : c.getContext('2d').getImageData(x, y, 1, 1).data[3]; })()`));
   const barCanvas = async () => JSON.parse(await t.page(`JSON.stringify((() => { const b = document.querySelector('.oto-amb-bars'); if (!b) return null; const g = b.querySelector('canvas').getContext('2d'); return { op: +getComputedStyle(b).opacity, bar: g.getImageData(96, 4, 1, 1).data[3], pic: g.getImageData(96, 54, 1, 1).data[3] }; })())`));
   const fillAbove = await above();
   await run({ fade: 0, barsFill: 50 }); await wait(500);
   const mid = await barCanvas(), midClear = (await barsLook()).clear;
   await run({ fade: 0, barsFill: 0 }); await wait(500);
-  const off = await barsLook(), offAbove = await above();
+  const off = await barsLook(), offAbove = await above(), offLook = await look();
   await run({ fade: 0, barsFill: 100 }); await wait(500);
-  t.check('Black bars: Fill (normal) lights the bars, Middle darkens them by half over the light, Off keeps them black with no light past them', fillAbove > 60 && midClear && mid && mid.op === 1 && Math.abs(mid.bar - 128) <= 3 && mid.pic === 0 && !off.clear && offAbove >= 0 && offAbove < 10, JSON.stringify({ fillAbove, mid, midClear, off, offAbove }));
+  t.check('Black bars: Fill (normal) lights the bars, Middle darkens them by half over the light, Off keeps them black with the light spreading out around the whole video', fillAbove > 60 && midClear && mid && mid.op === 1 && Math.abs(mid.bar - 128) <= 3 && mid.pic === 0 && !off.clear && offAbove > 60 && JSON.stringify(offLook.layer) === JSON.stringify(offLook.video), JSON.stringify({ fillAbove, mid, midClear, off, offAbove, layer: offLook.layer, video: offLook.video }));
   // (1.9.16) a new video (or an ad) in the same <video>: the bars start over; no light over YouTube's end screen, over a
   // video that hasn't started (its thumbnail covering it), in picture-in-picture, or for a 360° video
   await t.page("document.querySelector('video.html5-main-video').dispatchEvent(new Event('loadstart'))"); await wait(60);

@@ -6,6 +6,7 @@ What's new and what got fixed in each version of Oto. Oto updates itself — you
 ## 1.9.18 — Every black bar on its own
 
 - **Each bar is found on its own:** top, bottom, left and right. Oto used to need the top and bottom bars (or left and right) to be the same size. When bars moved up or down together, or only one bar slid in, the finder ignored them, so the fill waited and then jumped once the bars matched again. Now each bar is followed as it moves. This uses the idea of allowing uneven bars from the "Ambient light for YouTube" extension, with Oto's own code.
+- **Black bars Off keeps the light around the video:** with Off, the bars stay black, but the light now spreads out past them on every side, into the space around the player, just like the rest of the glow. It used to stop hard at the bars' outer edge and leave that space dark.
 - **Slides are caught sooner:** Oto looks for bars about every 60 ms instead of 150 ms, and the cut catches up faster.
 - Something covering one whole bar still doesn't throw the finder off: that bar stays as it was, and the other one is still followed.
 

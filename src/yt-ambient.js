@@ -275,7 +275,11 @@ ${IMM} #masthead-container:not(:hover),${IMM} ytd-watch-flexy[theater] #columns:
     }
     const full = r;
     placeBars(full, pr);
-    r = { left: r.left + r.width * sc.x, top: r.top + r.height * sc.y, width: r.width * sc.w, height: r.height * sc.h };
+    // (1.9.18) Black bars Off: the bars stay black, and the light is laid around the whole video, bars and all, so it still
+    // spreads out past them on every side (made from the picture only, so the bars don't darken it). It used to stop
+    // hard at the bars' outer edge, leaving the space beside them dark.
+    const keepBars = !fillAmt() && hasBars() && !doc.fullscreenElement;
+    if (!keepBars) r = { left: r.left + r.width * sc.x, top: r.top + r.height * sc.y, width: r.width * sc.w, height: r.height * sc.h };
     const s = layer.style;
     s.left = `${r.left + scrollX}px`; s.top = `${r.top + scrollY}px`; s.width = `${r.width}px`; s.height = `${r.height}px`;
     // The copies: how many and how big. Each is `step` % of the picture bigger than the last; widths grow by that much
@@ -327,18 +331,12 @@ ${IMM} #masthead-container:not(:hover),${IMM} ytd-watch-flexy[theater] #columns:
         const st = pos > 0 ? step : istep, sx = Math.max(0.02, 1 + st * pos), sy = Math.max(0.02, 1 + st * pos * (r.width / r.height)), cw = r.width * sx, ch = r.height * sy;
         return [(cx - cw / 2) / k, (cy - ch / 2) / k, cw / k, ch / k, rad ? (rad * Math.min(sx, sy)) / k : 0];
       });
-      // (1.9.12) bars in the picture and Black bars Off: the light stays beside the video's bars, not past them (the bars
-      // stay black, and light beyond them, cut off from the picture, looked wrong)
-      const cut = (a, len) => [[a - 3, 0], [a, 1], [a + len, 1], [a + len + 3, 0]];
-      const offBars = !fillAmt() && hasBars() && !doc.fullscreenElement;
-      const sx0 = offBars && sc.x > 0 ? cut(full.left - x0, full.width) : fadeStops(r.left - x0, r.width, ex);
-      const sy0 = offBars && sc.y > 0 ? cut(full.top - y0, full.height) : fadeStops(r.top - y0, r.height, ey);
+      const sx0 = fadeStops(r.left - x0, r.width, ex), sy0 = fadeStops(r.top - y0, r.height, ey);
       plan = { info: { copies: rects.length, step: Math.round(step * 1000) / 1000, blur: `blur(${blurPx}px) saturate(${colors}) brightness(${bright})`, radius: rad, k }, pad, rects, filt: `blur(${kb.toFixed(2)}px) saturate(${colors}) brightness(${bright})`, gx: sx0 && fadeGrad(octx, sx0, k, false), gy: sy0 && fadeGrad(octx, sy0, k, true) };
       if (shown) drawLevels();
     }
     // The fade-out: full light up to `fadeStart` % of the spread, then fading along a curve to nothing at its end.
-    const offB = !fillAmt() && hasBars() && !doc.fullscreenElement;
-    geo = { pic: [r.left, r.top, r.width, r.height], ex, ey, step, istep, outer, inner: INNER, cut: offB ? [full.left, full.top, full.width, full.height] : null, cutX: offB && sc.x > 0, cutY: offB && sc.y > 0 };
+    geo = { pic: [r.left, r.top, r.width, r.height], ex, ey, step, istep, outer, inner: INNER, cut: null, cutX: false, cutY: false };
   };
   // Black bars: about once a second a tiny copy of the frame is checked for dark rows and columns at its edges. A
   // change is only used once it has been seen twice in a row, so a dark scene doesn't make the glow jump.
