@@ -146,6 +146,15 @@ module.exports = async (t) => {
   const worst = Math.max(...errs.slice(3));
   t.check('bars that slide away are followed as they move (the cut stays within a few pixels of them), then gone', worst <= 26 && !after.clear, JSON.stringify({ errs, after }));
   await t.page('window.__barsAnim(30, 30, 1)');
+  // (1.9.16) side bars sliding in (a video that animates its bars left and right): followed as they move
+  await t.page('window.__bars(false)'); await wait(1500);
+  const sideNow = async () => Number(await t.page(`parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--oab-l')) || 0`));
+  await t.page('window.__pillarAnim(0, 40, 1500)'); const errs2 = []; const t2 = Date.now();
+  while (Date.now() - t2 < 1500) { await wait(120); const real = Number(await t.page('window.__pillarNow()')) * 2; const on = await t.page("document.documentElement.hasAttribute('oto-bars-clear')"); errs2.push(Math.round(Math.abs((on ? await sideNow() : 0) - real))); }
+  await wait(900);
+  const side = await sideNow();
+  await t.page('window.__pillarAnim(0, 0, 1)'); await wait(1200); await t.page('window.__bars(true)');
+  t.check('side bars that slide in are followed as they move, then held at their size', Math.max(...errs2.slice(4)) <= 26 && Math.abs(side - 80) <= 2, JSON.stringify({ errs2, side }));
   // (1.9.14) a dark scene makes the sides look like bars; when it brightens, those go again even though the real bars'
   // edge wobbles by a point between looks (it used to have to read exactly the same five times: it could stay for good)
   await t.page('window.__paint("#101010")'); await wait(1600);
@@ -153,7 +162,7 @@ module.exports = async (t) => {
   await t.page('window.__paint("#e0204a"); window.__jitter(true)'); await wait(4200);
   const back = (await look()).layer;
   await t.page('window.__jitter(false)');
-  t.check('after a dark scene (sides taken for bars) the light goes back to the whole picture width, even with a wobbling bar edge', darkW < 600 && Math.abs(back[2] - 640) <= 4 && back[3] > 200 && back[3] < 270, JSON.stringify({ darkW, back }));
+  t.check('(1.9.16) a dark scene’s dark sides aren’t taken for bars, and with a bright scene and a wobbling bar edge the light keeps the whole picture width', Math.abs(darkW - 640) <= 4 && Math.abs(back[2] - 640) <= 4 && back[3] > 200 && back[3] < 270, JSON.stringify({ darkW, back }));
   await t.page('window.__bars(false)');
   await run({ fade: 0, edge: 60, text: 50, boxes: 0, thumbs: 50, res: 'high', brightness: 120, colors: 50 }); await wait(400);
   const pageLook = JSON.parse(await t.page(`JSON.stringify({ edge: getComputedStyle(document.getElementById('oto-ambient'), '::after').boxShadow, text: getComputedStyle(document.querySelector('ytd-watch-flexy')).textShadow, chip: getComputedStyle(document.documentElement).getPropertyValue('--yt-spec-badge-chip-background').trim(), detail: window.__otoAmbient.info().detail, filter: window.__otoAmbient.info().blur, x: getComputedStyle(document.querySelector('#oto-ambient .oa-mid')).filter })`));

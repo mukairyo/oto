@@ -3,6 +3,16 @@
 What's new and what got fixed in each version of Oto. Oto updates itself — you'll see
 "Oto x.y.z is ready — Restart" a few seconds after opening it when a new version is out.
 
+## 1.9.16 — A new black-bar finder
+
+- **Finds black bars a new way:** Oto's own new finder, built on ideas from how the open-source "Ambient light for YouTube" extension looks for bars (none of its code is used):
+  - It reads the bars' colour from the outermost lines of each end of the frame, ignoring a logo or stray light points.
+  - It follows seven lines across the frame, moved a little each time so the same logo isn't hit every time, from each edge inwards to where the picture starts. A letter or logo inside a bar is stepped over.
+  - Most of those lines must agree, and so must the two ends. When something covers one bar (a title, an animation), that look is ignored and the bars stay as they are.
+  - It looks twice as finely as before, and after bars stop moving it settles on their exact edge to the pixel.
+- **Dark scenes can't make bars bigger:** the dark sides of a dark scene used to look like bars. Bars can't grow while the picture is dark any more, so the fill never cuts into a dark scene.
+- **Animated bars, any direction:** bars that slide in or out, up and down or left and right, are followed as they move, even when they move quickly.
+
 ## 1.9.15 — Black bars always filled, and moving bars followed
 
 - **Black bars are always filled:** the light now always shows through a video's black bars, so it comes out on all four sides of the picture. The Black bars slider and the "Ignore black bars" switch are gone from the ambient light settings.

@@ -78,8 +78,6 @@ function otoYtAmbient(opts) {
   out.className = 'oa-out'; mid.appendChild(out);
   let levels = []; // the copies' sizes, from the biggest (bottom) to the smallest (top): [{ pos }]
   let plan = null, planKey = ''; // where each copy goes in the small canvas, the blur and colours
-  const probe = doc.createElement('canvas'); probe.width = 96; probe.height = 54; // for black bars
-  const pctx = probe.getContext('2d', { willReadFrequently: true });
   const style = doc.createElement('style'), look = doc.createElement('style');
   style.id = 'oto-ambient-css'; look.id = 'oto-ambient-look';
   const IMM = 'html[oto-ambient][oto-immersive][oto-theater]:not([oto-scrolled])';
@@ -143,7 +141,7 @@ ${IMM} #masthead-container:not(:hover),${IMM} ytd-watch-flexy[theater] #columns:
   let drawn = 0; // frames drawn: Oto's window glow only takes a new one (1.9.10)
   let o = o0, enabled = false, userOff = false, timer = 0, lastDraw = 0, lastProbe = 0, video = null, rvfc = 0, shown = false, gone = 0;
   // 256 points across (enough that stretched copies don't look blocky, and small enough to draw several of them)
-  let W = 256, H = 144, crop = { x: 0, y: 0, w: 1, h: 1 }, cropSeen = null, cropCount = 0, barsMoved = 0, geo = null, shape = '';
+  let W = 256, H = 144, crop = { x: 0, y: 0, w: 1, h: 1 }, cropSeen = null, barsMoved = 0, geo = null, shape = '';
   cv.width = W; cv.height = H;
   const n = (v, lo, hi, d) => { v = Number(v); return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d; };
 
@@ -342,52 +340,110 @@ ${IMM} #masthead-container:not(:hover),${IMM} ytd-watch-flexy[theater] #columns:
     while (a < max && lineDark(a)) a++;
     while (z < max && lineDark(L - 1 - z)) z++;
     const v = (Math.min(a, z) + 0.6) / L; // (+0.6: the line where bar and picture blend counts as bar)
-    return Math.abs(a - z) <= 3 && Math.abs(v - guess) < 0.04 ? v : guess;
+    return Math.abs(a - z) <= 3 && Math.abs(v - guess) < 0.025 ? v : guess;
+  };
+  // (1.9.16) Oto's black-bar finder, second version. Ideas learned from how the open-source "Ambient light for
+  // YouTube" extension looks for bars (Ryo pointed at it); the code is Oto's own:
+  //  - the bars' colour is read from the outermost lines of the frame (their middle half by brightness, so a logo or a
+  //    stray light point doesn't count); only a black-ish grey counts as a bar
+  //  - seven lines across the frame (moved a little every look, so the same logo isn't met every time) are followed
+  //    from each edge inwards to where the picture starts; a spot that isn't bar-coloured only counts as picture when
+  //    the next lines aren't either (a letter or a logo in the bar is stepped over)
+  //  - most of the lines must agree, and the two ends (top and bottom, or left and right) with each other; when they
+  //    don't (a title or an animation over one bar), that look says nothing
+  //  - looks are kept for a moment: the size most of them agree on is taken, bars that keep moving the same way are
+  //    followed at once, and a dark scene can't make the bars bigger (its dark edges look like bar)
+  const FW = 192, FH = 108;
+  const fcv = doc.createElement('canvas'); fcv.width = FW; fcv.height = FH;
+  const fctx = fcv.getContext('2d', { willReadFrequently: true });
+  const barLooks = { y: [], x: [] };
+  let shift = 0, lastRefine = 0;
+  const at = (axis, k, j) => (axis === 'y' ? (k * FW + j) * 4 : (j * FW + k) * 4); // k: across the bars, j: along them
+  const barTone = (d, axis, end) => { // one end's outermost two lines
+    const along = axis === 'y' ? FW : FH, across = axis === 'y' ? FH : FW, pts = [];
+    for (const k of end ? [across - 3, across - 2] : [1, 2]) for (let j = 4; j < along - 4; j += 3) { const i = at(axis, k, j); pts.push([d[i], d[i + 1], d[i + 2]]); }
+    pts.sort((p, q) => p[0] + p[1] + p[2] - (q[0] + q[1] + q[2]));
+    const mid = pts.slice(pts.length >> 2, pts.length - (pts.length >> 2));
+    const c = [0, 1, 2].map((ch) => mid.reduce((sum, p) => sum + p[ch], 0) / mid.length);
+    return c[0] + c[1] + c[2] <= 60 && Math.max(...c) - Math.min(...c) <= 10 ? c : null;
+  };
+  const like = (d, axis, k, j, c) => { // five points along the line around j, averaged: still the bar's colour?
+    const along = axis === 'y' ? FW : FH;
+    let r = 0, g = 0, b = 0;
+    for (let o = -2; o <= 2; o++) { const i = at(axis, k, Math.min(along - 1, Math.max(0, j + o))); r += d[i]; g += d[i + 1]; b += d[i + 2]; }
+    r /= 5; g /= 5; b /= 5;
+    return Math.abs(r + g + b - (c[0] + c[1] + c[2])) <= 30 && Math.abs(r - c[0]) <= 16 && Math.abs(g - c[1]) <= 16 && Math.abs(b - c[2]) <= 16;
+  };
+  const edgeAt = (d, axis, j, c, fromEnd) => {
+    const across = axis === 'y' ? FH : FW, max = Math.round(across * 0.38);
+    for (let st = 0; st < max; st++) {
+      const k = fromEnd ? across - 1 - st : st, dir = fromEnd ? -1 : 1;
+      if (like(d, axis, k, j, c)) continue;
+      if (!like(d, axis, k + dir, j, c) && !like(d, axis, k + 2 * dir, j, c)) return st;
+    }
+    return max;
+  };
+  const readAxis = (d, axis) => {
+    const c0 = barTone(d, axis, false), c1 = barTone(d, axis, true);
+    if (!c0 && !c1) return 0; // neither end's outermost lines are black: no bars that way
+    if (!c0 || !c1) return null; // one end black, the other not: something over one bar (or no bars): says nothing
+    const along = axis === 'y' ? FW : FH, across = axis === 'y' ? FH : FW, a = [], z = [];
+    for (let n = 0; n < 7; n++) { const j = Math.round(along * (0.13 + 0.12 * n + 0.03 * shift)); a.push(edgeAt(d, axis, j, c0, false)); z.push(edgeAt(d, axis, j, c1, true)); }
+    const agree = (v) => { const m = [...v].sort((p, q) => p - q)[3], ok = v.filter((x) => Math.abs(x - m) <= 1); return ok.length >= 4 ? Math.min(...ok) : null; };
+    const A = agree(a), Z = agree(z), max = Math.round(across * 0.38);
+    if (A === null || Z === null) return null; // the lines disagree: unsure
+    if (A >= max && Z >= max) return null; // (nearly) all black: says nothing
+    if (Math.abs(A - Z) > 2) return null; // the ends disagree: something over one bar
+    const v = Math.min(A, Z); // the smaller end: never cut picture
+    return v < 2 ? 0 : v; // a hair-thin dark edge isn't a bar
+  };
+  const darkPicture = (d, ty, lx) => { // the middle of the picture, inside the bars: is the scene dark?
+    let sum = 0, n = 0;
+    for (let y = Math.max(ty + 2, 4); y < FH - Math.max(ty + 2, 4); y += 4) for (let x = Math.max(lx + 2, 6); x < FW - Math.max(lx + 2, 6); x += 6) { const i = (y * FW + x) * 4; sum += d[i] + d[i + 1] + d[i + 2]; n++; }
+    return n > 0 && sum / n < 90;
+  };
+  const decide = (axis, v, cur) => {
+    const h = barLooks[axis];
+    if (v === null) return cur;
+    h.push(v); if (h.length > 6) h.shift();
+    if (h.length >= 3) { // moving the same way, a little each look: follow now (bars sliding in or out)
+      const [p, q, r] = h.slice(-3);
+      if (r !== p && (r - q) * (q - p) >= 0 && Math.abs(r - q) <= 8 && Math.abs(q - p) <= 8) return r;
+    }
+    let best = cur, bc = 0;
+    for (const x of h) { const c = h.filter((y) => Math.abs(y - x) <= 1).length; if (c > bc || (c === bc && x < best)) { best = x; bc = c; } }
+    return bc >= 2 && bc * 2 >= h.length ? best : cur;
   };
   const findBars = () => {
     let d;
-    try { pctx.drawImage(video, 0, 0, 96, 54); d = pctx.getImageData(0, 0, 96, 54).data; } catch (e) { return; } // protected video: keep as is
-    const dark = (i) => d[i] < 26 && d[i + 1] < 26 && d[i + 2] < 26;
-    // (1.9.11) a bar may carry a small logo or watermark (a channel's name in the corner of the bar): a few light points
-    // in a row still count as bar. Before, one of them made the whole bar count as picture, so the glow was built from
-    // the bars too: dark streaks through it and a grey light.
-    const rowDark = (y) => { let light = 0; for (let x = 2; x < 94; x += 2) if (!dark((y * 96 + x) * 4) && ++light > 4) return false; return true; };
-    const colDark = (x) => { let light = 0; for (let y = 2; y < 52; y += 2) if (!dark((y * 96 + x) * 4) && ++light > 2) return false; return true; };
-    let t = 0, b = 0, l = 0, rr = 0;
-    while (t < 16 && rowDark(t)) t++;
-    while (b < 16 && rowDark(53 - b)) b++;
-    while (l < 28 && colDark(l)) l++;
-    while (rr < 28 && colDark(95 - rr)) rr++;
-    if (t >= 16 && b >= 16) return; // a (nearly) black frame says nothing
-    // real bars come in pairs: top and bottom (or left and right) alike. When they differ, something is over one of
-    // them (a title, an animation): that look says nothing, and the bars stay as they are.
-    const pair = (a, z) => (Math.abs(a - z) <= 1 ? Math.min(a, z) : null);
-    let ty = pair(t, b), lx = pair(l, rr);
-    if (ty === null || lx === null) return;
-    if (ty < 2) ty = 0; if (lx < 2) lx = 0; // a hair-thin dark edge isn't a bar (and would blink on and off)
-    // (1.9.15) Bars that move (a scene where they slide in or out) are followed as they go: a small step from where
-    // they are now is taken after two looks in a row (looks come every frame while they move); a big jump (a scene
-    // change, a flash) must hold for 0.4 s first. A step of one point is the edge's usual wobble and changes nothing.
-    const now = performance.now(), curX = Math.round(crop.x * 96), curY = Math.round(crop.y * 54);
-    // (bars going away for good is never a wobble: a last point of bar must still go)
-    const sameX = Math.abs(lx - curX) <= 1 && (lx === 0) === (crop.x === 0), sameY = Math.abs(ty - curY) <= 1 && (ty === 0) === (crop.y === 0);
-    if (sameX && sameY) { cropSeen = null; cropCount = 0; return; }
-    barsMoved = now;
-    if (cropSeen && Math.abs(cropSeen.lx - lx) <= 3 && Math.abs(cropSeen.ty - ty) <= 3) { cropSeen.lx = lx; cropSeen.ty = ty; cropCount++; }
-    else { cropSeen = { lx, ty, since: now }; cropCount = 1; }
-    const jump = Math.abs(lx - curX) > 3 || Math.abs(ty - curY) > 3;
-    if (cropCount < 2 || (jump && now - cropSeen.since < 400)) return;
-    const seen = cropSeen; cropSeen = null; cropCount = 0;
-    // the small probe finds a bar's edge to within 2 % of the picture; one finer look finds it to the pixel, so Fill
-    // leaves no thin black line along the picture and cuts none of it off
-    const fy = seen.ty ? refine(true, seen.ty / 54) : 0, fx = seen.lx ? refine(false, seen.lx / 96) : 0;
+    try { fctx.drawImage(video, 0, 0, FW, FH); d = fctx.getImageData(0, 0, FW, FH).data; } catch (e) { return; } // protected video: keep as is
+    shift = (shift + 1) % 3;
+    const curY = Math.round(crop.y * FH), curX = Math.round(crop.x * FW);
+    let ty = readAxis(d, 'y'), lx = readAxis(d, 'x');
+    if (ty !== null && lx !== null && darkPicture(d, ty, lx)) { if (ty > curY + 1) ty = null; if (lx > curX + 1) lx = null; } // a dark scene can't grow them
+    const ny = decide('y', ty, curY), nx = decide('x', lx, curX);
+    const sameY = Math.abs(ny - curY) <= 1 && (ny === 0) === (crop.y === 0), sameX = Math.abs(nx - curX) <= 1 && (nx === 0) === (crop.x === 0);
+    if (sameY && sameX) { // settled: once a second, check the exact edge (after a slide the last look can be a point short)
+      const now = performance.now();
+      if ((crop.x || crop.y) && now - lastRefine > 1000) {
+        lastRefine = now;
+        const fy = crop.y ? refine(true, crop.y) : 0, fx = crop.x ? refine(false, crop.x) : 0;
+        if (Math.abs(fy - crop.y) > 0.002 || Math.abs(fx - crop.x) > 0.002) { crop = { x: fx, y: fy, w: 1 - 2 * fx, h: 1 - 2 * fy }; place(); }
+      }
+      return;
+    }
+    barsMoved = performance.now();
+    // the frame's edge to within one point; one finer look finds it to the pixel, so the fill leaves no thin black
+    // line along the picture and cuts none of it off
+    const fy = ny ? refine(true, ny / FH) : 0, fx = nx ? refine(false, nx / FW) : 0;
     const next = { x: fx, y: fy, w: 1 - 2 * fx, h: 1 - 2 * fy };
     if (next.x !== crop.x || next.y !== crop.y) { crop = next; place(); }
   };
+
   const draw = () => {
     if (!video) return;
     const now = performance.now();
-    if (useCrop() && now - lastProbe > (now - barsMoved < 1500 ? 0 : 250)) { lastProbe = now; findBars(); } // every frame while bars move
+    if (useCrop() && now - lastProbe > (now - barsMoved < 1500 ? 0 : 150)) { lastProbe = now; findBars(); } // every frame while bars move
     try {
       const vw = video.videoWidth, vh = video.videoHeight;
       ctx.drawImage(video, vw * crop.x, vh * crop.y, vw * crop.w, vh * crop.h, 0, 0, W, H);
@@ -433,7 +489,7 @@ ${IMM} #masthead-container:not(:hover),${IMM} ytd-watch-flexy[theater] #columns:
   const show = (v) => {
     if (video !== v) {
       if (video && rvfc) { video.cancelVideoFrameCallback(rvfc); rvfc = 0; }
-      video = v; crop = { x: 0, y: 0, w: 1, h: 1 }; cropSeen = null; lastProbe = 0;
+      video = v; crop = { x: 0, y: 0, w: 1, h: 1 }; cropSeen = null; barLooks.y.length = 0; barLooks.x.length = 0; lastProbe = 0;
     }
     if (!layer.isConnected) doc.body.prepend(layer);
     if (!style.isConnected) doc.head.appendChild(style);
