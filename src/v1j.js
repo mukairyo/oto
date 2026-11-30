@@ -73,7 +73,7 @@ async function ytAmbApply(v, url) {
 }
 // Changes made in the small panel of the player button. The page can't reach Oto: Oto asks the YouTube tab you are
 // looking at for them, keeps only known settings with sensible values, saves them and passes them to other tabs.
-const YT_AMB_RANGES = { strength: [10, 100], blur: [0, 100], spread: [0, 400], step: [1, 60], fadeStart: [-50, 100], fadeCurve: [1, 100], brightness: [50, 150], colors: [0, 200], fade: [0, 5000], fps: [5, 60], edge: [0, 100], text: [0, 100], boxes: [0, 200], thumbs: [20, 100] };
+const YT_AMB_RANGES = { strength: [10, 100], blur: [0, 100], spread: [0, 400], step: [1, 60], fadeStart: [-50, 100], fadeCurve: [1, 100], brightness: [50, 150], colors: [0, 200], fade: [0, 5000], fps: [5, 60], edge: [0, 100], barsFill: [0, 100], text: [0, 100], boxes: [0, 200], thumbs: [20, 100] };
 const YT_AMB_CHOICES = { layouts: ['all', 'normal', 'theater', 'fullscreen'], res: ['low', 'normal', 'high'] };
 function ytAmbClean(c) {
   const out = {};
