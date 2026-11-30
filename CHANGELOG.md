@@ -3,6 +3,11 @@
 What's new and what got fixed in each version of Oto. Oto updates itself — you'll see
 "Oto x.y.z is ready — Restart" a few seconds after opening it when a new version is out.
 
+## 1.9.17 — Smoother black bars
+
+- **Bars that slide in or out are followed smoothly:** the fill used to move in steps from one look at the video to the next, start late, and snap off the last bit at once when the bars were gone. Now the cut glides frame by frame, starts following after two looks instead of three, and fades out when the bars go.
+- **Black bars fixed for settings saved by older versions:** versions 1.9.9 to 1.9.15 saved Black bars as Off whenever you changed any ambient light setting, because Off was their default. 1.9.16 read that as your choice, so the bars stayed black with no light beside the video. Those old settings now get Fill, once. Anything you pick in the player panel from now on is kept.
+
 ## 1.9.16 — A new black-bar finder
 
 - **Finds black bars a new way:** Oto's own new finder, built on ideas from how the open-source "Ambient light for YouTube" extension looks for bars (none of its code is used):

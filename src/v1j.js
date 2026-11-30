@@ -50,7 +50,14 @@ function ytCss() {
   return css;
 }
 // Ambient light (src/yt-ambient.js): a glow in the video's colours around the player. On unless switched off.
-const ytAmb = () => ({ ...OTO_AMBIENT_DEFAULTS, ...(S.settings.ytAmbient || {}) });
+// (1.9.17) Black bars came back as a setting in 1.9.16 with Fill as the normal one, but 1.9.9–1.9.15 saved Off (0) as
+// their default with every other ambient change, so it read as a choice and the bars went black with no light beside
+// them. Saved settings from before 1.9.16's fix get Fill once (barsV marks them done).
+const ytAmb = () => {
+  const a = S.settings.ytAmbient;
+  if (a && typeof a === 'object' && a.barsV !== 2) { a.barsFill = 100; a.barsV = 2; }
+  return { ...OTO_AMBIENT_DEFAULTS, ...(a || {}) };
+};
 async function ytApply(v) {
   if (!v || !v.wv) return;
   let url = '';

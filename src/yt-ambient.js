@@ -89,7 +89,7 @@ html[oto-ambient] body,html[oto-ambient] ytd-app{background:transparent!importan
 html[oto-ambient] #cinematics,html[oto-ambient] #cinematics-container{display:none!important}
 /* (1.9.12) Black bars: the bars are cut off the video, so the light behind the player shows there: the same rays as on
    the sides, going on up and down from the picture. (Fullscreen keeps a drawn fill: nothing behind the player shows.) */
-html[oto-ambient][oto-bars-clear] video.html5-main-video{clip-path:inset(var(--oab-t,0) var(--oab-r,0) var(--oab-b,0) var(--oab-l,0))!important;transition:clip-path .14s linear}
+html[oto-ambient][oto-bars-clear] video.html5-main-video{clip-path:inset(var(--oab-t,0) var(--oab-r,0) var(--oab-b,0) var(--oab-l,0))!important;transition:clip-path var(--oab-tr,.14s) linear}
 #oto-ambient{position:absolute;left:0;top:0;width:0;height:0;z-index:-1;pointer-events:none;opacity:0;transition:opacity var(--oa-fade,600ms) ease;contain:layout style size}
 #oto-ambient.on{opacity:var(--oa-strength,.85)}
 #oto-ambient .oa-wrap{position:absolute}
@@ -141,7 +141,7 @@ ${IMM} #masthead-container:not(:hover),${IMM} ytd-watch-flexy[theater] #columns:
   let drawn = 0; // frames drawn: Oto's window glow only takes a new one (1.9.10)
   let o = o0, enabled = false, userOff = false, timer = 0, lastDraw = 0, lastProbe = 0, video = null, rvfc = 0, shown = false, gone = 0;
   // 256 points across (enough that stretched copies don't look blocky, and small enough to draw several of them)
-  let W = 256, H = 144, crop = { x: 0, y: 0, w: 1, h: 1 }, cropSeen = null, barsMoved = 0, geo = null, shape = '';
+  let W = 256, H = 144, crop = { x: 0, y: 0, w: 1, h: 1 }, sc = crop, lastEase = 0, cropSeen = null, barsMoved = 0, geo = null, shape = '';
   cv.width = W; cv.height = H;
   const n = (v, lo, hi, d) => { v = Number(v); return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d; };
 
@@ -193,7 +193,7 @@ ${IMM} #masthead-container:not(:hover),${IMM} ytd-watch-flexy[theater] #columns:
   // settings); the bars are always looked for
   const fillAmt = () => n(o.barsFill, 0, 100, 100) / 100;
   const useCrop = () => true;
-  const hasBars = () => crop.w < 0.995 || crop.h < 0.995;
+  const hasBars = () => sc.w < 0.995 || sc.h < 0.995; // (sc: the crop on screen, gliding to what the finder found)
   // In fullscreen the same layer covers the whole screen: the empty space around the video gets the full glow, the
   // bars inside the picture as much as Black bars says. bgeo: the video and the picture inside the layer, as fractions.
   let bgeo = null;
@@ -205,7 +205,7 @@ ${IMM} #masthead-container:not(:hover),${IMM} ytd-watch-flexy[theater] #columns:
     const clear = !fs && shown && !!video && fillAmt() > 0 && hasBars();
     if (clear) {
       const E = video.getBoundingClientRect(), rs = root.style;
-      const P = { left: full.left + full.width * crop.x, top: full.top + full.height * crop.y, width: full.width * crop.w, height: full.height * crop.h };
+      const P = { left: full.left + full.width * sc.x, top: full.top + full.height * sc.y, width: full.width * sc.w, height: full.height * sc.h };
       rs.setProperty('--oab-t', `${Math.max(0, P.top - E.top).toFixed(1)}px`); rs.setProperty('--oab-b', `${Math.max(0, E.bottom - P.top - P.height).toFixed(1)}px`);
       rs.setProperty('--oab-l', `${Math.max(0, P.left - E.left).toFixed(1)}px`); rs.setProperty('--oab-r', `${Math.max(0, E.right - P.left - P.width).toFixed(1)}px`);
     }
@@ -221,7 +221,7 @@ ${IMM} #masthead-container:not(:hover),${IMM} ytd-watch-flexy[theater] #columns:
     s.opacity = dim ? '1' : String(n(o.strength, 0, 100, 85) / 100);
     const fx = (v, a, len) => (v - a) / len;
     const vid = { x: fx(full.left, area.left, area.width), y: fx(full.top, area.top, area.height), w: full.width / area.width, h: full.height / area.height };
-    bgeo = { dim, vid, pic: { x: vid.x + vid.w * crop.x, y: vid.y + vid.h * crop.y, w: vid.w * crop.w, h: vid.h * crop.h } };
+    bgeo = { dim, vid, pic: { x: vid.x + vid.w * sc.x, y: vid.y + vid.h * sc.y, w: vid.w * sc.w, h: vid.h * sc.h } };
     drawBars();
   };
   const drawBars = () => {
@@ -275,7 +275,7 @@ ${IMM} #masthead-container:not(:hover),${IMM} ytd-watch-flexy[theater] #columns:
     }
     const full = r;
     placeBars(full, pr);
-    r = { left: r.left + r.width * crop.x, top: r.top + r.height * crop.y, width: r.width * crop.w, height: r.height * crop.h };
+    r = { left: r.left + r.width * sc.x, top: r.top + r.height * sc.y, width: r.width * sc.w, height: r.height * sc.h };
     const s = layer.style;
     s.left = `${r.left + scrollX}px`; s.top = `${r.top + scrollY}px`; s.width = `${r.width}px`; s.height = `${r.height}px`;
     // The copies: how many and how big. Each is `step` % of the picture bigger than the last; widths grow by that much
@@ -331,19 +331,19 @@ ${IMM} #masthead-container:not(:hover),${IMM} ytd-watch-flexy[theater] #columns:
       // stay black, and light beyond them, cut off from the picture, looked wrong)
       const cut = (a, len) => [[a - 3, 0], [a, 1], [a + len, 1], [a + len + 3, 0]];
       const offBars = !fillAmt() && hasBars() && !doc.fullscreenElement;
-      const sx0 = offBars && crop.x > 0 ? cut(full.left - x0, full.width) : fadeStops(r.left - x0, r.width, ex);
-      const sy0 = offBars && crop.y > 0 ? cut(full.top - y0, full.height) : fadeStops(r.top - y0, r.height, ey);
+      const sx0 = offBars && sc.x > 0 ? cut(full.left - x0, full.width) : fadeStops(r.left - x0, r.width, ex);
+      const sy0 = offBars && sc.y > 0 ? cut(full.top - y0, full.height) : fadeStops(r.top - y0, r.height, ey);
       plan = { info: { copies: rects.length, step: Math.round(step * 1000) / 1000, blur: `blur(${blurPx}px) saturate(${colors}) brightness(${bright})`, radius: rad, k }, pad, rects, filt: `blur(${kb.toFixed(2)}px) saturate(${colors}) brightness(${bright})`, gx: sx0 && fadeGrad(octx, sx0, k, false), gy: sy0 && fadeGrad(octx, sy0, k, true) };
       if (shown) drawLevels();
     }
     // The fade-out: full light up to `fadeStart` % of the spread, then fading along a curve to nothing at its end.
     const offB = !fillAmt() && hasBars() && !doc.fullscreenElement;
-    geo = { pic: [r.left, r.top, r.width, r.height], ex, ey, step, istep, outer, inner: INNER, cut: offB ? [full.left, full.top, full.width, full.height] : null, cutX: offB && crop.x > 0, cutY: offB && crop.y > 0 };
+    geo = { pic: [r.left, r.top, r.width, r.height], ex, ey, step, istep, outer, inner: INNER, cut: offB ? [full.left, full.top, full.width, full.height] : null, cutX: offB && sc.x > 0, cutY: offB && sc.y > 0 };
   };
   // Black bars: about once a second a tiny copy of the frame is checked for dark rows and columns at its edges. A
   // change is only used once it has been seen twice in a row, so a dark scene doesn't make the glow jump.
   const rcv = doc.createElement('canvas'), rctx = rcv.getContext('2d', { willReadFrequently: true });
-  const refine = (vertical, guess) => {
+  const refine = (vertical, guess, strict) => {
     const L = 480, S = 48; // along the bars' direction: L points; across: S samples
     rcv.width = vertical ? S : L; rcv.height = vertical ? L : S;
     let d;
@@ -355,7 +355,8 @@ ${IMM} #masthead-container:not(:hover),${IMM} ytd-watch-flexy[theater] #columns:
     while (a < max && lineDark(a)) a++;
     while (z < max && lineDark(L - 1 - z)) z++;
     const v = (Math.min(a, z) + 0.6) / L; // (+0.6: the line where bar and picture blend counts as bar)
-    return Math.abs(a - z) <= 3 && Math.abs(v - guess) < 0.025 ? v : guess;
+    const ok = Math.abs(a - z) <= 3 && Math.abs(v - guess) < 0.025;
+    return ok ? (v < 0.004 ? 0 : v) : (strict ? null : guess); // strict: null when the fine look doesn't find an edge there
   };
   // (1.9.16) Oto's black-bar finder, second version. Ideas learned from how the open-source "Ambient light for
   // YouTube" extension looks for bars (Ryo pointed at it); the code is Oto's own:
@@ -421,6 +422,14 @@ ${IMM} #masthead-container:not(:hover),${IMM} ytd-watch-flexy[theater] #columns:
     const h = barLooks[axis];
     if (v === null) return cur;
     h.push(v); if (h.length > 6) h.shift();
+    // (1.9.17) follow quickly, so bars sliding in or out are filled smoothly instead of in late jumps: while bars are
+    // moving, each look a little away is taken at once; otherwise two looks in a row agreeing on a new size are enough,
+    // when the fine look (refine) finds an edge right there too
+    if (v !== cur && Math.abs(v - cur) <= 8) {
+      const vertical = axis === 'y', across = vertical ? FH : FW, prev = h.length >= 2 ? h[h.length - 2] : null;
+      const moving = performance.now() - barsMoved < 1500, twice = prev !== null && Math.abs(prev - v) <= 1 && Math.abs(prev - cur) > 0;
+      if ((moving || twice) && refine(vertical, v / across, true) !== null) return v;
+    }
     if (h.length >= 3) { // moving the same way, a little each look: follow now (bars sliding in or out)
       const [p, q, r] = h.slice(-3);
       if (r !== p && (r - q) * (q - p) >= 0 && Math.abs(r - q) <= 8 && Math.abs(q - p) <= 8) return r;
@@ -452,6 +461,8 @@ ${IMM} #masthead-container:not(:hover),${IMM} ytd-watch-flexy[theater] #columns:
     // line along the picture and cuts none of it off
     const fy = ny ? refine(true, ny / FH) : 0, fx = nx ? refine(false, nx / FW) : 0;
     const next = { x: fx, y: fy, w: 1 - 2 * fx, h: 1 - 2 * fy };
+    // while the bars move the cut glides between looks over one frame's time (so it moves as smoothly as the bars)
+    root.style.setProperty('--oab-tr', `${Math.round(1000 / n(o.fps, 5, 60, 30))}ms`);
     if (next.x !== crop.x || next.y !== crop.y) { crop = next; place(); }
   };
 
@@ -459,9 +470,18 @@ ${IMM} #masthead-container:not(:hover),${IMM} ytd-watch-flexy[theater] #columns:
     if (!video) return;
     const now = performance.now();
     if (useCrop() && now - lastProbe > (now - barsMoved < 1500 ? 0 : 150)) { lastProbe = now; findBars(); } // every frame while bars move
+    // (1.9.17) the crop on screen glides to the one found (about 60 ms to close most of the gap), so the fill and the
+    // light follow sliding bars smoothly instead of stepping from look to look
+    if (sc !== crop) {
+      const a = 1 - Math.exp(-Math.min(200, now - (lastEase || now - 33)) / 60), g = (p, q) => (Math.abs(q - p) < 0.0008 ? q : p + (q - p) * a);
+      const nx = g(sc.x, crop.x), ny = g(sc.y, crop.y);
+      sc = nx === crop.x && ny === crop.y ? crop : { x: nx, y: ny, w: 1 - 2 * nx, h: 1 - 2 * ny };
+      place();
+    }
+    lastEase = now;
     try {
       const vw = video.videoWidth, vh = video.videoHeight;
-      ctx.drawImage(video, vw * crop.x, vh * crop.y, vw * crop.w, vh * crop.h, 0, 0, W, H);
+      ctx.drawImage(video, vw * sc.x, vh * sc.y, vw * sc.w, vh * sc.h, 0, 0, W, H);
     } catch (e) {}
     if (!doc.fullscreenElement) drawLevels();
     drawBars();
@@ -486,7 +506,7 @@ ${IMM} #masthead-container:not(:hover),${IMM} ytd-watch-flexy[theater] #columns:
     for (const k of ['--oa-fade', '--oa-bright', '--oa-colors']) bars.style.setProperty(k, s.getPropertyValue(k)); // (the bar fill isn't inside the layer)
     const res = { low: [128, 72], high: [512, 288] }[o.res] || [256, 144];
     if (res[0] !== W) { W = res[0]; H = res[1]; cv.width = W; cv.height = H; shape = ''; if (shown) { place(); draw(); } }
-    if (!useCrop() && (crop.w !== 1 || crop.h !== 1)) { crop = { x: 0, y: 0, w: 1, h: 1 }; cropSeen = null; if (shown) { place(); draw(); } }
+    if (!useCrop() && (crop.w !== 1 || crop.h !== 1)) { crop = sc = { x: 0, y: 0, w: 1, h: 1 }; cropSeen = null; if (shown) { place(); draw(); } }
     // page look: text shadows, buttons and boxes, thumbnails (only what differs from YouTube's own)
     const text = n(o.text, 0, 100, 0), boxes = n(o.boxes, 0, 200, 100) / 100, thumbs = n(o.thumbs, 20, 100, 100) / 100;
     let css = '';
@@ -504,7 +524,7 @@ ${IMM} #masthead-container:not(:hover),${IMM} ytd-watch-flexy[theater] #columns:
   const show = (v) => {
     if (video !== v) {
       if (video && rvfc) { video.cancelVideoFrameCallback(rvfc); rvfc = 0; }
-      video = v; crop = { x: 0, y: 0, w: 1, h: 1 }; cropSeen = null; barLooks.y.length = 0; barLooks.x.length = 0; lastProbe = 0;
+      video = v; crop = sc = { x: 0, y: 0, w: 1, h: 1 }; cropSeen = null; barLooks.y.length = 0; barLooks.x.length = 0; lastProbe = 0;
     }
     if (!layer.isConnected) doc.body.prepend(layer);
     if (!style.isConnected) doc.head.appendChild(style);
@@ -536,7 +556,7 @@ ${IMM} #masthead-container:not(:hover),${IMM} ytd-watch-flexy[theater] #columns:
   const fresh = (e) => {
     if (e.target !== video) return;
     barLooks.y.length = 0; barLooks.x.length = 0; cropSeen = null; lastProbe = 0;
-    if (e.type !== 'seeked' && (crop.x || crop.y)) { crop = { x: 0, y: 0, w: 1, h: 1 }; if (shown) place(); }
+    if (e.type !== 'seeked' && (crop.x || crop.y)) { crop = sc = { x: 0, y: 0, w: 1, h: 1 }; if (shown) place(); }
     if (e.type === 'emptied') { try { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H); } catch (er) {} check(); }
   };
   const scrolled = () => root.toggleAttribute('oto-scrolled', scrollY > 40);

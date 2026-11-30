@@ -177,6 +177,14 @@ module.exports = async (t) => {
   const worst = Math.max(...errs.slice(3));
   t.check('bars that slide away are followed as they move (the cut stays within a few pixels of them), then gone', worst <= 26 && !after.clear, JSON.stringify({ errs, after }));
   await t.page('window.__barsAnim(30, 30, 1)');
+  // (1.9.17) a fast slide (half a second) is followed smoothly on screen: the cut glides, no big steps (it used to step
+  // from look to look and snap off the last ~25 px at once when the bars were gone)
+  await wait(1500);
+  const glide = JSON.parse(await t.page(`new Promise((res) => { const v = document.querySelector('video.html5-main-video'), out = []; const t0 = performance.now(); window.__barsAnim(30, 0, 500);
+    const tick = () => { const m = /inset\\(([\\d.]+)px/.exec(getComputedStyle(v).clipPath); out.push(m ? +m[1] : 0); if (performance.now() - t0 < 1300) requestAnimationFrame(tick); else res(JSON.stringify(out)); }; tick(); })`));
+  let gStep = 0; for (let i = 1; i < glide.length; i++) gStep = Math.max(gStep, Math.abs(glide[i] - glide[i - 1]));
+  t.check('a fast slide is followed smoothly: the cut glides frame by frame, then lets go', gStep <= 12 && glide[0] > 50 && glide[glide.length - 1] === 0, `biggest step ${gStep.toFixed(1)}px over ${glide.length} frames`);
+  await t.page('window.__barsAnim(30, 30, 1)');
   // (1.9.16) side bars sliding in (a video that animates its bars left and right): followed as they move
   await t.page('window.__bars(false)'); await wait(1500);
   const sideNow = async () => Number(await t.page(`parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--oab-l')) || 0`));
@@ -239,6 +247,10 @@ module.exports = async (t) => {
   await t.page(`(() => { const r = document.querySelector('.oto-amb-pop input[aria-label="Player sizes"]'); r.value = '0'; r.dispatchEvent(new Event('input')); })()`); await wait(200);
   await t.js('ytAmbTakeFrom(V.get(activeTab().id))');
   t.check('…and its Player sizes slider (All · Normal · Theatre · Fullscreen) too', lay === 'fullscreen' && (await t.js('ytAmb().layouts')) === 'all', String(lay));
+  // (1.9.17) settings saved by 1.9.9–1.9.15 carry their old default Off for Black bars: it becomes Fill once, and a
+  // choice made after that is kept
+  const mig = await t.js(`(() => { const keep = S.settings.ytAmbient; S.settings.ytAmbient = { ...keep, barsFill: 0 }; delete S.settings.ytAmbient.barsV; const a = ytAmb().barsFill; S.settings.ytAmbient.barsFill = 0; const b = ytAmb().barsFill; S.settings.ytAmbient = { ...keep, barsV: 2 }; return a + ',' + b; })()`);
+  t.check('an old saved Black bars Off (the default before 1.9.16) becomes Fill once; Off chosen after that stays', mig === '100,0', mig);
   // (1.9.16) the panel's Black bars slider (Off · Middle · Fill) is saved too
   const bsSet = async (i) => { await t.page(`(() => { const r = document.querySelector('.oto-amb-pop input[aria-label="Black bars"]'); r.value = '${i}'; r.dispatchEvent(new Event('input')); })()`); await wait(200); await t.js('ytAmbTakeFrom(V.get(activeTab().id))'); return t.js('ytAmb().barsFill'); };
   const bs0 = await bsSet(0), bs1 = await bsSet(1), bs2 = await bsSet(2);
