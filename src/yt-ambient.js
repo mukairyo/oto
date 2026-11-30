@@ -189,8 +189,9 @@ ${IMM} #masthead-container:not(:hover),${IMM} ytd-watch-flexy[theater] #columns:
   const bars = doc.createElement('div'), bcv = doc.createElement('canvas'), bctx = bcv.getContext('2d');
   bars.className = 'oto-amb-bars'; bcv.width = 192; bcv.height = 108; bars.appendChild(bcv);
   const bwork = doc.createElement('canvas'), bwctx = bwork.getContext('2d'); let bfilt = 'none', bpad = 0; // (1.9.10) blurred in the small canvas, not by CSS at full size
-  // (1.9.16) Black bars: Off, Middle or Fill again (Fill normally); the bars are always looked for
-  const fillAmt = () => n(o.barsFill, 0, 100, 100) / 100;
+  // Black bars are always filled (1.9.16: the Black bars setting was taken out again, Ryo's call); an older Off or
+  // Middle choice still saved is ignored. (The Off/Middle drawing below stays for barsFill set by hand.)
+  const fillAmt = () => 1;
   const useCrop = () => true;
   const hasBars = () => crop.w < 0.995 || crop.h < 0.995;
   // In fullscreen the same layer covers the whole screen: the empty space around the video gets the full glow, the

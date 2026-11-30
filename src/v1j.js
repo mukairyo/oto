@@ -73,7 +73,7 @@ async function ytAmbApply(v, url) {
 }
 // Changes made in the small panel of the player button. The page can't reach Oto: Oto asks the YouTube tab you are
 // looking at for them, keeps only known settings with sensible values, saves them and passes them to other tabs.
-const YT_AMB_RANGES = { strength: [10, 100], blur: [0, 100], spread: [0, 400], step: [1, 60], fadeStart: [-50, 100], fadeCurve: [1, 100], brightness: [50, 150], colors: [0, 200], fade: [0, 5000], fps: [5, 60], edge: [0, 100], barsFill: [0, 100], text: [0, 100], boxes: [0, 200], thumbs: [20, 100] };
+const YT_AMB_RANGES = { strength: [10, 100], blur: [0, 100], spread: [0, 400], step: [1, 60], fadeStart: [-50, 100], fadeCurve: [1, 100], brightness: [50, 150], colors: [0, 200], fade: [0, 5000], fps: [5, 60], edge: [0, 100], text: [0, 100], boxes: [0, 200], thumbs: [20, 100] };
 const YT_AMB_CHOICES = { layouts: ['all', 'normal', 'theater', 'fullscreen'], res: ['low', 'normal', 'high'] };
 function ytAmbClean(c) {
   const out = {};
@@ -523,7 +523,6 @@ function shpAmbient() {
       slider('blur', 'Blur', 0, 100, pct),
       slider('spread', 'Spread', 0, 400, pct),
       // (1.9.16) back, with Fill as the normal setting
-      steps('barsFill', 'Black bars', 'Films with black bars in the picture: how much the light fills them. Off: the bars stay black and the light stays beside them. Fill: the light shows through them on all four sides', 10, [[0, 'Off'], [50, 'Middle'], [100, 'Fill']]),
       row('Fade in', 'How gently the glow appears and goes', seg('fade', [['0', 'Off'], ['300', 'Quick'], ['600', 'Soft'], ['1500', 'Slow']], a.fade)),
       stepsOf('layouts', 'Player sizes', 'Where the glow shows: everywhere, or only the normal player, theatre mode or fullscreen (where it fills the screen around a video that doesn’t: a wide film, an old 4:3 video)', [['all', 'All'], ['normal', 'Normal'], ['theater', 'Theatre'], ['fullscreen', 'Fullscreen']]),
       row('YouTube theme', 'A glow reads best on YouTube’s dark theme', shpSeg([['dark', 'Dark only'], ['both', 'Dark & light']], a.light ? 'both' : 'dark', (id) => set('light', id === 'both'))),
