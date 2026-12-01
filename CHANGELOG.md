@@ -3,6 +3,10 @@
 What's new and what got fixed in each version of Oto. Oto updates itself — you'll see
 "Oto x.y.z is ready — Restart" a few seconds after opening it when a new version is out.
 
+## 1.9.19 — Smooth light with Black bars Off
+
+- **No more blocks and streaks with Black bars Off:** the light around the video used to be built from a stack of copies of the video, and each copy had its own edge between the picture and the bars. With Off, all those edges showed as blocks and streaks around the player. Now Off uses one big, well-blurred copy of the whole video, the way the "Ambient light for YouTube" extension does, so the light is one smooth glow. Oto's window glow does the same.
+
 ## 1.9.18 — Every black bar on its own
 
 - **Each bar is found on its own:** top, bottom, left and right. Oto used to need the top and bottom bars (or left and right) to be the same size. When bars moved up or down together, or only one bar slid in, the finder ignored them, so the fill waited and then jumped once the bars matched again. Now each bar is followed as it moves. This uses the idea of allowing uneven bars from the "Ambient light for YouTube" extension, with Oto's own code.

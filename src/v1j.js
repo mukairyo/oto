@@ -205,7 +205,7 @@ function ambFrameShow(f, box, zoom = 1) {
   const cut = Array.isArray(f.cut) && f.cut.length === 4 && f.cut.every((v) => ambNum(v, -20000, 20000)) ? f.cut : null;
   const cx0 = cut ? box.left + cut[0] * z : 0, cy0 = cut ? box.top + cut[1] * z : 0, cw0 = cut ? cut[2] * z : 0, ch0 = cut ? cut[3] * z : 0;
   const cutX = !!(cut && f.cutX === true), cutY = !!(cut && f.cutY === true);
-  const key = [px, py, pw, ph, e, f.outer, f.inner, f.step, f.istep || 0, blur, f.colors, f.bright, f.fadeStart, f.fadeCurve, cutX, cutY, cx0, cy0, cw0, ch0].map((x) => Math.round(Number(x) * 100) / 100).join('|');
+  const key = [px, py, pw, ph, e, f.outer, f.inner, f.single ? 1 : 0, f.step, f.istep || 0, blur, f.colors, f.bright, f.fadeStart, f.fadeCurve, cutX, cutY, cx0, cy0, cw0, ch0].map((x) => Math.round(Number(x) * 100) / 100).join('|');
   if (key !== AMBF.key) {
     AMBF.key = key;
     for (const st of AMBF.stacks) {
@@ -215,7 +215,7 @@ function ambFrameShow(f, box, zoom = 1) {
     }
     if (AMBF.work.width !== cw + 2 * pad || AMBF.work.height !== ch + 2 * pad) { AMBF.work.width = cw + 2 * pad; AMBF.work.height = ch + 2 * pad; }
     const rects = [];
-    for (let pos = f.outer; pos >= -f.inner; pos--) { // biggest first, smaller copies on top
+    for (let pos = f.outer; pos >= (f.single ? f.outer : -f.inner); pos--) { // biggest first, smaller copies on top ((1.9.19) Black bars Off: only the biggest)
       const st = pos > 0 ? f.step : (f.istep || f.step), sx = Math.max(0.02, 1 + st * pos), sy = Math.max(0.02, 1 + st * pos * (pw / ph)), rw = pw * sx, rh = ph * sy;
       rects.push([(e + pw / 2 - rw / 2) / k, (e + ph / 2 - rh / 2) / k, rw / k, rh / k]);
     }

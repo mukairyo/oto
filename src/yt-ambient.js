@@ -293,11 +293,16 @@ ${IMM} #masthead-container:not(:hover),${IMM} ytd-watch-flexy[theater] #columns:
     let outer = Math.min(46, Math.round(Math.min(sp, 1) / step0)), step = step0;
     if (sp > 1 && outer) { step = step0 * sp; if (step > 0.6) { outer = Math.min(46, Math.ceil((outer * step) / 0.6)); step = (step0 * sp * Math.round(1 / step0)) / outer; } }
     const istep = step0; // the copies inside the picture keep the small step
-    const want = `${outer}|${step}|${W}x${H}`;
+    // (1.9.19) Black bars Off: one big copy of the whole video instead of the stack, the way the "Ambient light for
+    // YouTube" extension lays its light. Every copy in the stack had its own edge between picture and bar, and all those
+    // edges showed as blocks and streaks around the video.
+    const single = keepBars && outer > 0;
+    const want = `${outer}|${step}|${W}x${H}|${single}`;
     if (want !== shape) {
       shape = want;
       levels = [];
-      for (let pos = outer; pos >= -INNER; pos--) levels.push({ pos }); // biggest first: later (smaller) copies are drawn on top
+      if (single) levels.push({ pos: outer });
+      else for (let pos = outer; pos >= -INNER; pos--) levels.push({ pos }); // biggest first: later (smaller) copies are drawn on top
     }
     const ex = (r.width * step * outer) / 2, ey = ex;
     // The light stays inside the page: a blurred layer cut off by the window's edge shows a hard bright line there.
@@ -312,7 +317,7 @@ ${IMM} #masthead-container:not(:hover),${IMM} ytd-watch-flexy[theater] #columns:
     for (let e = video || p, k = 0; e && k < 10 && !rad && e.tagName !== 'YTD-WATCH-FLEXY'; e = e.parentElement, k++) { try { rad = parseFloat(getComputedStyle(e).borderTopLeftRadius) || 0; } catch (err) {} }
     // However low Blur is set, there's always enough to melt the copies into one glow: with too little, each copy's
     // edge showed as a hard frame around the video (1.7.7). The floor is a third of the gap between two copies.
-    const blurPx = Math.max(Math.round(r.height * 0.0025 * n(o.blur, 0, 100, 30)), outer ? Math.round((r.width * step) / 2 * 0.34) : 0); // (no copies around the picture: nothing to melt)
+    const blurPx = Math.max(Math.round(r.height * 0.0025 * n(o.blur, 0, 100, 30)), single ? Math.round(r.height * 0.2) : outer ? Math.round((r.width * step) / 2 * 0.34) : 0); // (no copies around the picture: nothing to melt; one big copy: blurred enough that no detail of the picture shows)
     layer.style.setProperty('--oa-blur', `${blurPx}px`);
     // the small canvas: one point for every `k` pixels on screen, k about a third of the blur (finer shows nothing
     // more once blurred); never more than 768 x 1600 points. (1.9.12) A sixth of the blur, not a third: with little
@@ -336,7 +341,7 @@ ${IMM} #masthead-container:not(:hover),${IMM} ytd-watch-flexy[theater] #columns:
       if (shown) drawLevels();
     }
     // The fade-out: full light up to `fadeStart` % of the spread, then fading along a curve to nothing at its end.
-    geo = { pic: [r.left, r.top, r.width, r.height], ex, ey, step, istep, outer, inner: INNER, cut: null, cutX: false, cutY: false };
+    geo = { pic: [r.left, r.top, r.width, r.height], ex, ey, step, istep, outer, inner: INNER, single, cut: null, cutX: false, cutY: false };
   };
   // Black bars: about once a second a tiny copy of the frame is checked for dark rows and columns at its edges. A
   // change is only used once it has been seen twice in a row, so a dark scene doesn't make the glow jump.
@@ -711,7 +716,7 @@ ${IMM} #masthead-container:not(:hover),${IMM} ytd-watch-flexy[theater] #columns:
     try { sctx.drawImage(cv, 0, 0, 128, 72); d = sctx.getImageData(0, 0, 128, 72).data; } catch (e) { return null; }
     let bin = '';
     for (let i = 0; i < d.length; i += 4) bin += String.fromCharCode(d[i], d[i + 1], d[i + 2]);
-    return { n: tok, w: 128, h: 72, rgb: btoa(bin), pic: geo.pic.map((v) => Math.round(v)), cut: geo.cut ? geo.cut.map((v) => Math.round(v)) : null, cutX: !!geo.cutX, cutY: !!geo.cutY, ex: Math.round(geo.ex), step: geo.step, istep: geo.istep, outer: geo.outer, inner: geo.inner,
+    return { n: tok, w: 128, h: 72, rgb: btoa(bin), pic: geo.pic.map((v) => Math.round(v)), cut: geo.cut ? geo.cut.map((v) => Math.round(v)) : null, cutX: !!geo.cutX, cutY: !!geo.cutY, ex: Math.round(geo.ex), step: geo.step, istep: geo.istep, single: !!geo.single, outer: geo.outer, inner: geo.inner,
       blur: Math.max(Math.round(geo.pic[3] * 0.0025 * n(o.blur, 0, 100, 30)), geo.outer ? Math.round((geo.pic[2] * geo.step) / 2 * 0.34) : 0), fadeStart: n(o.fadeStart, -50, 100, 15), fadeCurve: n(o.fadeCurve, 1, 100, 35),
       strength: n(o.strength, 0, 100, 85) / 100, bright: n(o.brightness, 50, 150, 100) / 100, colors: n(o.colors, 0, 200, 135) / 100 };
   };
