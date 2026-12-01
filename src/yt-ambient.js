@@ -296,8 +296,8 @@ ${IMM} #masthead-container:not(:hover),${IMM} ytd-watch-flexy[theater] #columns:
     // (1.9.19) Black bars Off: one big copy of the whole video instead of the stack, the way the "Ambient light for
     // YouTube" extension lays its light. Every copy in the stack had its own edge between picture and bar, and all those
     // edges showed as blocks and streaks around the video.
-    const single = keepBars && outer > 0;
-    const want = `${outer}|${step}|${W}x${H}|${single}`;
+    const single = false; // (one big copy for Off was tried in 1.9.19's test build; Ryo wanted the extension's look instead)
+    const want = `${outer}|${step}|${W}x${H}`;
     if (want !== shape) {
       shape = want;
       levels = [];
@@ -501,14 +501,10 @@ ${IMM} #masthead-container:not(:hover),${IMM} ytd-watch-flexy[theater] #columns:
     try {
       const vw = video.videoWidth, vh = video.videoHeight;
       if (!fillAmt() && hasBars() && !doc.fullscreenElement) {
-        // (1.9.18) Black bars Off, like the "Ambient light for YouTube" extension but softer: the light is made from the
-        // whole video, bars and all, so it comes from where the picture is and the space beside the bars stays dim.
-        // Where the bars are, a quarter-bright stretch of the picture instead of pure black, so the light fades into
-        // those sides gently (pure black left hard dark wedges beside the light).
-        const px = vw * sc.x, py = vh * sc.y, pw = vw * sc.w, ph = vh * sc.h;
-        ctx.drawImage(video, px, py, pw, ph, 0, 0, W, H);
-        ctx.fillStyle = 'rgba(0,0,0,0.75)'; ctx.fillRect(0, 0, W, H);
-        ctx.drawImage(video, px, py, pw, ph, W * sc.x, H * sc.y, W * sc.w, H * sc.h);
+        // (1.9.19) Black bars Off, the way the "Ambient light for YouTube" extension does it: the light is made from the
+        // whole video, bars and all, so it comes only from where the picture is: no glow where the bars are, and the
+        // space beside them stays dark. (1.9.18 lit the bars faintly with the picture's colours, which Ryo didn't want.)
+        ctx.drawImage(video, 0, 0, W, H);
       } else ctx.drawImage(video, vw * sc.x, vh * sc.y, vw * sc.w, vh * sc.h, 0, 0, W, H);
     } catch (e) {}
     if (!doc.fullscreenElement) drawLevels();

@@ -146,7 +146,7 @@ module.exports = async (t) => {
   await run({ fade: 0, barsFill: 0 }); await wait(500);
   const off = await barsLook(), offAbove = await above(), offLook = await look(); const offInfo = JSON.parse(await t.page('JSON.stringify(window.__otoAmbient.info())'));
   await run({ fade: 0, barsFill: 100 }); await wait(500);
-  t.check('Black bars: Fill (normal) lights the bars, Middle darkens them by half over the light, Off keeps them black with one big soft light around the whole video', fillAbove > 60 && midClear && mid && mid.op === 1 && Math.abs(mid.bar - 128) <= 3 && mid.pic === 0 && !off.clear && offAbove > 60 && offInfo.copies === 1 && JSON.stringify(offLook.layer) === JSON.stringify(offLook.video), JSON.stringify({ fillAbove, mid, midClear, off, offAbove, copies: offInfo.copies, layer: offLook.layer, video: offLook.video }));
+  t.check('Black bars: Fill (normal) lights the bars, Middle darkens them by half over the light, Off keeps them black, with the light made from the whole video, bars and all', fillAbove > 60 && midClear && mid && mid.op === 1 && Math.abs(mid.bar - 128) <= 3 && mid.pic === 0 && !off.clear && offAbove > 60 && offInfo.copies === 11 && JSON.stringify(offLook.layer) === JSON.stringify(offLook.video), JSON.stringify({ fillAbove, mid, midClear, off, offAbove, copies: offInfo.copies, layer: offLook.layer, video: offLook.video }));
   // (1.9.16) a new video (or an ad) in the same <video>: the bars start over; no light over YouTube's end screen, over a
   // video that hasn't started (its thumbnail covering it), in picture-in-picture, or for a 360° video
   await t.page("document.querySelector('video.html5-main-video').dispatchEvent(new Event('loadstart'))"); await wait(60);
