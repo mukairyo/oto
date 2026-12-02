@@ -15,6 +15,7 @@ module.exports = async (t) => {
   t.check('…and picking Oto puts the near-black look back', !a.aero && a.rt && !a.bubblesShown, JSON.stringify(a));
   await t.js('(closeSettings(), 1)');
   // (1.9.5) on Linux the window manager handles windows: Oto's own minimise / maximise / close buttons are hidden
-  a = await J("return { linux: document.body.classList.contains('os-linux'), shown: getComputedStyle(document.getElementById('winctl')).display !== 'none' };");
+  // (1.9.20) on Windows they're the round ones (#winDots) unless Settings → Appearance → Window buttons is Windows
+  a = await J("const d = document.getElementById('winDots'); return { linux: document.body.classList.contains('os-linux'), shown: getComputedStyle(document.getElementById('winctl')).display !== 'none' || !!(d && d.querySelectorAll('.wd').length === 3 && d.getBoundingClientRect().width > 0) };");
   t.check('window buttons: hidden on Linux, shown on Windows', process.platform === 'linux' ? (a.linux && !a.shown) : (!a.linux && a.shown), JSON.stringify(a));
 };
