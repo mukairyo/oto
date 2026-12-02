@@ -73,4 +73,7 @@ module.exports = async (t) => {
   const ed = JSON.parse(await t.js(`(openWsDialog(currentWs()), JSON.stringify({ colours: !$('#wsPicker').closest('.field').hidden, wheel: !!document.querySelector('#wsPicker *'), name: !$('#wsNameInput').closest('.field').hidden, dot: getComputedStyle($('#wsDot')).display }))`));
   await t.js("($('#wsCancel').click(), 1)");
   t.check('Edit space has no colours section (name and icon only), and no colour dot in the space header', !ed.colours && !ed.wheel && ed.name && ed.dot === 'none', JSON.stringify(ed));
+  // (1.9.20) the site permission bar can sit over the top bar (which drags the window): its buttons must not drag
+  const pr = await t.js("(() => { const b = document.getElementById('permAllow'); return getComputedStyle(b).webkitAppRegion + ',' + getComputedStyle(document.getElementById('permBar')).webkitAppRegion; })()");
+  t.check('the site permission bar and its Allow / Block buttons are clickable over the top bar (no window drag)', pr === 'no-drag,no-drag', pr);
 };
