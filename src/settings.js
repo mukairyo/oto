@@ -545,7 +545,7 @@ const PAGE_RENDER = {
         skinIsRt() ? null : row('Appearance', 'Websites follow this too, where they support it.', seg([['system', 'System'], ['light', 'Light'], ['dark', 'Dark']], st.theme, setTheme)),
         document.body.classList.contains('os-linux') ? null : row('Window buttons', 'Round buttons, Mac style, in the top-left or top-right corner, or the usual Windows buttons.',
           seg([['mac', 'Round, left'], ['mac-right', 'Round, right'], ['windows', 'Windows']], st.winButtons || 'mac', (v) => { setPref('winButtons', v); applyLayout(); })),
-        row('Space colours', 'Each space has its own gradient. Right-click a space dot to change it.',
+        row('Space colours', 'Each space has its own gradient. Click the space name to change it.',
           h('button', { class: 'btn', onclick: () => { closeSettings(); openWsDialog(currentWs(), { focusColours: true }); } }, 'Change colours'))),
       section('Websites',
         row('YouTube in Oto’s look', 'Dresses youtube.com like Oto’s space sidebar: black with stars, white highlights, serif titles and small mono labels.',

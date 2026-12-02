@@ -6,6 +6,7 @@ What's new and what got fixed in each version of Oto. Oto updates itself — you
 ## 1.9.20 — Round window buttons
 
 - **Round window buttons on Windows:** close, minimise and maximise are now three round coloured buttons, Mac style, that show their sign when you point at them. They sit in the top-left corner: in the sidebar's top row when the sidebar is open, or at the start of the top bar when it's collapsed or hidden. Settings → Appearance → Window buttons lets you put them on the right instead (close in the corner), or go back to the usual Windows buttons. Linux is unchanged: your window manager handles windows there.
+- **No colour dot in the space header:** the small coloured dot next to the space name is gone. A space with its own emoji or picture still shows it there.
 - **Collapsed sidebar footer fixed:** when the downloads button showed, the footer buttons beside it were squeezed into a thin sliver at the edge (a stray line and dots) and the downloads icon sat off centre. The footer is now one centred column.
 - **NVIDIA app sign-in:** the NVIDIA app sometimes opens a broken sign-in link (`nvfile/authorize…`), which no browser can open. Oto now recognises that exact link and opens NVIDIA's real sign-in page (login.nvidia.com) instead, so you can sign in and go back to the app.
 
