@@ -891,7 +891,11 @@ function openWsDialog(ws = null, { focusColours = false } = {}) {
   $('#wsEmojiInput').value = wsEdit.emoji;
   paintWsIconPreview();
   const preview = () => { themePreview = { colors: wsEdit.colors, intensity: wsEdit.intensity, grain: wsEdit.grain }; applyTheme(); };
-  $('#wsPicker').replaceChildren(createGradientPicker(wsEdit, preview));
+  // (1.9.20) the space colours picker is gone: Oto's looks (Oto and Frutiger Aero) don't show space colours. A space
+  // keeps the colours it has (new ones get a preset); only the dev-only old look still offers the picker.
+  const colours = typeof SKIN_AVOCADO !== 'undefined' && SKIN_AVOCADO;
+  $('#wsPicker').closest('.field').hidden = !colours;
+  if (colours) $('#wsPicker').replaceChildren(createGradientPicker(wsEdit, preview)); else $('#wsPicker').replaceChildren();
   preview();
   $('#wsDialog').hidden = false;
   if (!focusColours) setTimeout(() => $('#wsNameInput').focus(), 20);
@@ -906,7 +910,9 @@ function paintWsIcon(el, w) {
 function paintWsIconPreview() {
   if (!wsEdit) return;
   const prev = $('#wsIconPreview');
-  paintWsIcon(prev, { ...wsEdit, emoji: $('#wsEmojiInput').value.trim(), colors: wsEdit.colors });
+  const emo = $('#wsEmojiInput').value.trim();
+  paintWsIcon(prev, { ...wsEdit, emoji: emo, colors: wsEdit.colors });
+  prev.hidden = !wsEdit.image && !emo && !(typeof SKIN_AVOCADO !== 'undefined' && SKIN_AVOCADO); // (1.9.20) no colour swatch: only an emoji or picture shows
   $('#wsImageClear').hidden = !wsEdit.image;
 }
 // Images are shrunk to a small square so state stays light; small animated GIFs are kept as-is.
@@ -1326,7 +1332,7 @@ const C = { open: false, mode: 'new', items: [], sel: 0, sugg: [], seq: 0 };
 
 const ACTIONS = [
   { name: 'New space', icon: 'plus', run: () => openWsDialog() },
-  { name: 'Change space colours', kw: 'theme gradient color colour', icon: 'palette', run: () => openWsDialog(currentWs(), { focusColours: true }) },
+  // (1.9.20) no 'Change space colours': Oto's looks don't show space colours (the colour picker is gone)
   { name: 'Split view', kw: 'side by side two tabs', icon: 'split', run: () => toggleSplit() },
   { name: 'Library', kw: 'downloads history spaces media', icon: 'library', run: () => openLibrary() },
   { name: 'Downloads', kw: 'files', icon: 'download', run: () => openLibrary('downloads') },
@@ -1570,7 +1576,6 @@ function wsMenu(w, x, y) {
     // (Hyprland, an input method), and double-clicking this button opened this menu instead
     typeof v1Overview === 'function' ? { label: 'Open Sky', icon: 'grid', k: (() => { try { return prettyCombo(combosFor('overview')[0] || ''); } catch { return ''; } })(), run: () => { S.settings.overviewView = 'sky'; save(); if (typeof V1O !== 'undefined' && V1O.open) v1CloseOverview(); v1Overview(); } } : null,
     typeof v1Overview === 'function' ? '-' : null,
-    { label: 'Change colours…', icon: 'palette', run: () => openWsDialog(w, { focusColours: true }) },
     { label: 'Edit space…', icon: 'edit', run: () => openWsDialog(w) },
     S.settings.spaceMenuNew ? { label: 'New space…', icon: 'plus', run: () => openWsDialog() } : null,
     S.workspaces.length > 1 ? '-' : null,

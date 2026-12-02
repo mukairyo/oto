@@ -68,4 +68,9 @@ module.exports = async (t) => {
   await t.js("(document.body.classList.add('os-linux'), S.settings.winButtons = undefined, applyLayout(), 1)"); const dLin = await dots();
   t.check('Windows: three round window buttons top-left (sidebar head, or the top bar with the sidebar hidden) or top-right; Windows style brings the square ones back; none on Linux',
     dExp.n === 3 && dExp.host === 'sbHead' && dExp.x < 20 && dExp.sq === 'none' && dHid.n === 3 && dHid.host === 'topstrip' && dHid.x < 20 && dRight.n === 3 && dRight.host === 'topstrip' && dRight.x > winW - 120 && dRight.sq === 'none' && dWin.n === 0 && dWin.sq !== 'none' && dLin.n === 0, JSON.stringify({ dExp, dHid, dRight, winW, dWin, dLin }));
+
+  // (1.9.20) no space colours in Oto's looks: Edit space has the name and icon only, no colour dot in the space header
+  const ed = JSON.parse(await t.js(`(openWsDialog(currentWs()), JSON.stringify({ colours: !$('#wsPicker').closest('.field').hidden, wheel: !!document.querySelector('#wsPicker *'), name: !$('#wsNameInput').closest('.field').hidden, dot: getComputedStyle($('#wsDot')).display }))`));
+  await t.js("($('#wsCancel').click(), 1)");
+  t.check('Edit space has no colours section (name and icon only), and no colour dot in the space header', !ed.colours && !ed.wheel && ed.name && ed.dot === 'none', JSON.stringify(ed));
 };
