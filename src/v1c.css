@@ -14,7 +14,12 @@ body.v1-edit .v1-foot { outline: 1.5px dashed color-mix(in srgb, var(--fg) 45%, 
 body.v1-edit .v1-fb { outline: 1.5px dashed color-mix(in srgb, var(--fg) 40%, transparent); animation: v1wig .32s ease-in-out infinite alternate; cursor: grab; }
 body.v1-edit .v1-fb:nth-child(even) { animation-delay: -.16s; }
 @keyframes v1wig { from { transform: rotate(-3deg); } to { transform: rotate(3deg); } }
-body.rail:not(.rail-open) .v1-foot { flex-direction: column; }
+body.rail:not(.rail-open) .v1-foot { flex-direction: column; flex-wrap: nowrap; flex: none; }
+/* (1.9.20) narrow sidebar: the footer stacks in one centred column. The downloads button sat beside the footer buttons,
+   squeezing them into a 4 px sliver at the edge (a stray line and dots) and pushing itself off centre */
+body.rail:not(.rail-open) .sb-foot { flex-direction: column; align-items: center; justify-content: flex-end; }
+body.rail:not(.rail-open) .v1-fb { padding: 0; }
+body.rail:not(.rail-open) .v1-fb .tx { display: none; }
 .v1-tray { position: fixed; left: calc(var(--sbw, 256px) + 24px); right: 24px; bottom: 24px; z-index: 230; border-radius: 22px; background: var(--panel); border: 1px solid var(--panel-border); box-shadow: var(--panel-shadow); padding: 16px 18px; animation: pop .18s var(--ease); }
 .v1-tray .th { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
 .v1-tray .th b { font-size: 16px; } .v1-tray .th small { color: var(--fg-3); font-size: 12.5px; flex: 1; }

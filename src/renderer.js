@@ -410,6 +410,7 @@ function applyLayout() {
   if (sbBtn) sbBtn.title = S.settings.collapsed ? 'Expand sidebar' : 'Collapse sidebar to icons';
   placeParts();
   document.body.classList.toggle('compact', !!S.settings.compact);
+  placeWinDots();
   document.body.classList.toggle('sb-right', S.settings.sidebarSide === 'right');
   document.body.classList.toggle('flat', S.settings.pageStyle === 'flat');
   const minW = clamp(+S.settings.snapRail || 150, 100, 240);
@@ -1772,6 +1773,41 @@ const WIN_ICONS = {
   restore: '<svg viewBox="0 0 10 10"><path d="M2.5 2.5V.5h7v7h-2" fill="none" stroke="currentColor" stroke-width="1"/><rect x=".5" y="2.5" width="7" height="7" fill="none" stroke="currentColor" stroke-width="1"/></svg>',
   close: '<svg viewBox="0 0 10 10"><path d="M.5.5l9 9M9.5.5l-9 9" stroke="currentColor" stroke-width="1.05"/></svg>',
 };
+// (1.9.20) Round window buttons in the top-left corner on Windows, Mac style (Settings → Appearance → Window buttons):
+// close, minimise, maximise as three coloured dots that show their sign on hover. Oto's own drawing and colours.
+var WIN_DOT_GLYPHS = { // (var: applyLayout can run before this line)
+  close: '<svg viewBox="0 0 8 8"><path d="M2 2l4 4M6 2L2 6" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>',
+  min: '<svg viewBox="0 0 8 8"><path d="M1.7 4h4.6" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>',
+  max: '<svg viewBox="0 0 8 8"><path d="M2.2 2.2h2.6v.01M2.2 2.2v2.6M5.8 5.8H3.2M5.8 5.8V3.2" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>',
+};
+function winDotsOn() { return !document.body.classList.contains('os-linux') && (S.settings.winButtons || 'mac') !== 'windows'; } // 'mac' (left), 'mac-right', 'windows'
+function placeWinDots() {
+  const on = winDotsOn();
+  document.body.classList.toggle('mac-btns', on);
+  let g = document.getElementById('winDots');
+  if (!on) { if (g) g.remove(); return; }
+  if (!g) {
+    g = h('div', { id: 'winDots', class: 'win-dots nodrag' },
+      h('button', { class: 'wd close', title: 'Close', 'aria-label': 'Close', html: WIN_DOT_GLYPHS.close, onclick: () => oto.winClose() }),
+      h('button', { class: 'wd min', title: 'Minimise', 'aria-label': 'Minimise', html: WIN_DOT_GLYPHS.min, onclick: () => oto.winMin() }),
+      h('button', { class: 'wd max', title: 'Maximise', 'aria-label': 'Maximise', html: WIN_DOT_GLYPHS.max, onclick: () => oto.winMax() }));
+  }
+  const st = S.settings;
+  if (st.winButtons === 'mac-right') {
+    // top-right corner, where the square buttons were: the sidebar's head when the sidebar is open on the right
+    const inHead = st.sidebarSide === 'right' && !st.collapsed && !st.compact;
+    const host = inHead ? document.getElementById('sbHead') : document.getElementById('topstrip');
+    if (host && (g.parentNode !== host || host.lastElementChild !== g)) { if (inHead) host.append(g); else host.insertBefore(g, document.getElementById('winctl')); }
+    g.classList.toggle('in-strip', !inHead); g.classList.add('at-right');
+    return;
+  }
+  g.classList.remove('at-right');
+  // the window's top-left corner: the sidebar's head when the sidebar is open on the left, otherwise the top bar's start
+  const inHead = st.sidebarSide !== 'right' && !st.collapsed && !st.compact;
+  const host = inHead ? document.getElementById('sbHead') : document.getElementById('topstrip');
+  if (host && (g.parentNode !== host || host.firstElementChild !== g)) host.prepend(g);
+  g.classList.toggle('in-strip', !inHead);
+}
 function wire() {
   $('#winMin').innerHTML = WIN_ICONS.min;
   $('#winMax').innerHTML = WIN_ICONS.max;
@@ -1783,6 +1819,7 @@ function wire() {
   oto.on('win-state', ({ maximized }) => {
     $('#winMax').innerHTML = maximized ? WIN_ICONS.restore : WIN_ICONS.max;
     $('#winMax').title = maximized ? 'Restore' : 'Maximise';
+    const wdMax = document.querySelector('#winDots .max'); if (wdMax) wdMax.title = maximized ? 'Restore' : 'Maximise';
   });
   $('#btnMenu').innerHTML = '<svg class="i" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg>';
   $('#btnMenu').onclick = (e) => { const r = e.currentTarget.getBoundingClientRect(); mainMenu(r.left, r.bottom + 4); };

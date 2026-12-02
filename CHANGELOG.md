@@ -3,6 +3,12 @@
 What's new and what got fixed in each version of Oto. Oto updates itself — you'll see
 "Oto x.y.z is ready — Restart" a few seconds after opening it when a new version is out.
 
+## 1.9.20 — Round window buttons
+
+- **Round window buttons on Windows:** close, minimise and maximise are now three round coloured buttons, Mac style, that show their sign when you point at them. They sit in the top-left corner: in the sidebar's top row when the sidebar is open, or at the start of the top bar when it's collapsed or hidden. Settings → Appearance → Window buttons lets you put them on the right instead (close in the corner), or go back to the usual Windows buttons. Linux is unchanged: your window manager handles windows there.
+- **Collapsed sidebar footer fixed:** when the downloads button showed, the footer buttons beside it were squeezed into a thin sliver at the edge (a stray line and dots) and the downloads icon sat off centre. The footer is now one centred column.
+- **NVIDIA app sign-in:** the NVIDIA app sometimes opens a broken sign-in link (`nvfile/authorize…`), which no browser can open. Oto now recognises that exact link and opens NVIDIA's real sign-in page (login.nvidia.com) instead, so you can sign in and go back to the app.
+
 ## 1.9.19 — Black bars Off like the extension
 
 - **No glow where the black bars are:** with Black bars Off, the light is made from the whole video, black bars and all, the way the "Ambient light for YouTube" extension does it. So the light comes only from the picture: it spreads up and down from it, and the space beside the bars stays dark. 1.9.18 gave the bars a faint glow in the picture's colours, which made blocks and streaks around the player.

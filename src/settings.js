@@ -543,6 +543,8 @@ const PAGE_RENDER = {
           class: `skin-pick sk-${k}${skinOf() === k ? ' on' : ''}`, onclick: () => { setPref('skin', k); applyTheme(); renderSettings(); },
         }, h('span', { class: 'sp-art' }, h('i'), h('i'), h('i')), h('b', {}, l))))),
         skinIsRt() ? null : row('Appearance', 'Websites follow this too, where they support it.', seg([['system', 'System'], ['light', 'Light'], ['dark', 'Dark']], st.theme, setTheme)),
+        document.body.classList.contains('os-linux') ? null : row('Window buttons', 'Round buttons, Mac style, in the top-left or top-right corner, or the usual Windows buttons.',
+          seg([['mac', 'Round, left'], ['mac-right', 'Round, right'], ['windows', 'Windows']], st.winButtons || 'mac', (v) => { setPref('winButtons', v); applyLayout(); })),
         row('Space colours', 'Each space has its own gradient. Right-click a space dot to change it.',
           h('button', { class: 'btn', onclick: () => { closeSettings(); openWsDialog(currentWs(), { focusColours: true }); } }, 'Change colours'))),
       section('Websites',

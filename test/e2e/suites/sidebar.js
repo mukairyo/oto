@@ -48,4 +48,24 @@ module.exports = async (t) => {
   a = JSON.parse(await t.js("JSON.stringify({ dragging: document.body.classList.contains('dragging'), drag: dragId, pe: [...document.querySelectorAll('#views webview.split-l, #views webview.split-r')].map((w) => getComputedStyle(w).pointerEvents) })"));
   t.check('after splitting by dragging a tab onto the page, both sides take clicks again even if the drag never reported its end', stuck === 'none' && !a.dragging && a.drag === null && a.pe.length === 2 && a.pe.every((x) => x === 'auto'), JSON.stringify({ stuck, a }));
   await t.js('(endSplit(), 1)');
+
+  // (1.9.20) narrow sidebar: the footer is one centred column; the footer buttons used to be squeezed into a 4 px sliver
+  // beside the downloads button (a stray line and dots at the edge)
+  const foot = JSON.parse(await t.js(`(S.settings.collapsed = true, S.settings.compact = false, applyLayout(), dlBtn.recentAt = Date.now(), renderDlButton(),
+    JSON.stringify({ rail: document.getElementById('sidebar').getBoundingClientRect().width, dl: document.getElementById('btnDownloads').getBoundingClientRect().toJSON(), fb: [...document.querySelectorAll('#v1Foot .v1-fb')].map((b) => b.getBoundingClientRect().toJSON()) }))`));
+  const mid = (r) => r.left + r.width / 2;
+  t.check('narrow sidebar: downloads and footer buttons stack in one centred column, none squeezed', foot.fb.length > 0 && foot.fb.every((r) => r.width >= 24 && Math.abs(mid(r) - foot.rail / 2) <= 3) && Math.abs(mid(foot.dl) - foot.rail / 2) <= 3, JSON.stringify(foot));
+  await t.js('(S.settings.collapsed = false, applyLayout(), 1)');
+
+  // (1.9.20) Windows: round Mac-style window buttons in the top-left corner (Settings → Appearance → Window buttons)
+  const dots = async () => JSON.parse(await t.js(`JSON.stringify((() => { const g = document.getElementById('winDots'); return { n: g ? g.querySelectorAll('.wd').length : 0, host: g ? g.parentNode.id : null, x: g ? Math.round(g.getBoundingClientRect().left) : null, sq: getComputedStyle(document.getElementById('winctl')).display }; })())`));
+  await t.js("(document.body.classList.remove('os-linux'), S.settings.winButtons = undefined, applyLayout(), 1)");
+  const dExp = await dots();
+  await t.js('(S.settings.compact = true, applyLayout(), 1)'); await t.sleep(800); const dHid = await dots();
+  await t.js("(S.settings.compact = false, S.settings.winButtons = 'mac-right', applyLayout(), 1)"); await t.sleep(800); const dRight = await dots();
+  const winW = await t.js('innerWidth');
+  await t.js("(S.settings.compact = false, S.settings.winButtons = 'windows', applyLayout(), 1)"); const dWin = await dots();
+  await t.js("(document.body.classList.add('os-linux'), S.settings.winButtons = undefined, applyLayout(), 1)"); const dLin = await dots();
+  t.check('Windows: three round window buttons top-left (sidebar head, or the top bar with the sidebar hidden) or top-right; Windows style brings the square ones back; none on Linux',
+    dExp.n === 3 && dExp.host === 'sbHead' && dExp.x < 20 && dExp.sq === 'none' && dHid.n === 3 && dHid.host === 'topstrip' && dHid.x < 20 && dRight.n === 3 && dRight.host === 'topstrip' && dRight.x > winW - 120 && dRight.sq === 'none' && dWin.n === 0 && dWin.sq !== 'none' && dLin.n === 0, JSON.stringify({ dExp, dHid, dRight, winW, dWin, dLin }));
 };

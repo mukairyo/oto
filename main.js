@@ -41,9 +41,25 @@ const { readJSON, writeJSON, damagedFile } = STORE;
 const saveTextOrWarn = (name, text, what) => saveOrWarn(name, null, what, () => STORE.writeText(name, text));
 
 // URLs or local files (.html, .pdf…) passed on the command line, e.g. when Oto is the default browser.
+// (1.9.20) The NVIDIA app's sign-in sometimes opens https://nvfile/authorize?… ("nvfile" is the app's own name for
+// local files, not a website), so the sign-in page can't be found in any browser. That address is NVIDIA's sign-in
+// (login.nvidia.com/authorize) with the wrong host: only that exact broken form, sending you back to the NVIDIA app on
+// this computer (redirect_uri on localhost), is put right.
+function fixAppLink(a) {
+  try {
+    const u = new URL(a);
+    const back = u.searchParams.get('redirect_uri') || '';
+    if (u.hostname === 'nvfile' && u.pathname === '/authorize' && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/.test(back)) {
+      u.protocol = 'https:'; u.host = 'login.nvidia.com';
+      return u.href;
+    }
+  } catch {}
+  return a;
+}
 function urlFromArgv(argv) {
   for (const a of argv.slice(1)) {
-    if (/^https?:\/\//i.test(a)) return a;
+    if (/^https?:\/\//i.test(a)) return fixAppLink(a);
+    if (/^nvfile\/authorize\?/i.test(a)) { const f = fixAppLink(`https://${a}`); if (f.startsWith('https://login.nvidia.com/')) return f; }
     if (/\.(html?|xhtml|pdf|svg|txt)$/i.test(a) && !a.startsWith('-')) {
       try { if (fs.existsSync(a)) return pathToFileURL(path.resolve(a)).href; } catch {}
     }
