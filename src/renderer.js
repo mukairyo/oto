@@ -558,6 +558,8 @@ function bindView(tab, v) {
   el.addEventListener('did-fail-load', (e) => {
     if (e.isMainFrame && dangerShow(tab, v, e.validatedURL || '')) { if (isActive()) updateChrome(); return; }
     if (!e.isMainFrame || e.errorCode === -3) return; // -3 = aborted (user navigated away)
+    // (1.9.21) Oto's HTTPS upgrade didn't work and it's already opening the http:// address: no error page for that
+    if (v.httpsBack && v.httpsBack.url === e.validatedURL && Date.now() - v.httpsBack.at < 5000) return;
     v.error = { code: e.errorCode, desc: e.errorDescription, url: e.validatedURL || tab.url };
     if (isActive()) updateChrome();
   });
@@ -2143,6 +2145,16 @@ function wire() {
     if (id === S.active[S.activeWs]) setShield(v);
   });
   oto.on('perm:ask', (p) => { permQueue.push(p); if (permQueue.length === 1) showNextPerm(); });
+  // (1.9.21) see main/shield.js HTTPS upgrades: the failed https:// try of a page isn't shown as an error
+  oto.on('https-fallback', (m) => {
+    if (!m || typeof m.url !== 'string') return;
+    for (const v of V.values()) {
+      let id = 0; try { id = v.wv && v.wv.getWebContentsId(); } catch {}
+      if (id !== m.wcId) continue;
+      v.httpsBack = { url: m.url, at: Date.now() };
+      if (v.error && v.error.url === m.url) { v.error = null; render(); updateChrome(); }
+    }
+  });
   oto.on('perm:cancel', (id) => {
     const i = permQueue.findIndex((p) => p.id === id);
     if (i >= 0) { permQueue.splice(i, 1); if (i === 0) showNextPerm(); }

@@ -510,7 +510,7 @@ function setPref(key, val) {
 const setLook = (key) => (val) => { S.settings[key] = val; applyCustomization(); save(); };
 function syncMainSettings() {
   const st = S.settings;
-  oto.syncSettings({ downloadsAsk: !!st.downloadsAsk, gpc: !!st.gpc, clearOnExit: !!st.clearOnExit, autoUpdate: st.autoUpdate !== false, updateChannel: st.updateChannel || 'stable', v1Menu: st.v1Menu !== false, keymap: st.keymap || {} });
+  oto.syncSettings({ downloadsAsk: !!st.downloadsAsk, gpc: !!st.gpc, clearOnExit: !!st.clearOnExit, httpsUpgrade: st.httpsUpgrade !== false, autoUpdate: st.autoUpdate !== false, updateChannel: st.updateChannel || 'stable', v1Menu: st.v1Menu !== false, keymap: st.keymap || {} });
 }
 
 const PERF_PRESETS = {
@@ -809,6 +809,7 @@ const PAGE_RENDER = {
         row('Privacy dashboard', 'What Oto blocked today, this week and in total, and which websites tried to track you.', h('button', { class: 'btn', onclick: () => { closeSettings(); v1ShieldPage('overview'); } }, 'Open dashboard')),
         row('Protection level & filter lists', 'Basic, Balanced or Strict. Update the lists, zap things, turn blocking off per site.', h('button', { class: 'btn', onclick: () => { closeSettings(); v1ShieldPage('blocking'); } }, 'Blocking settings')),
         row('YouTube switches', 'Hide Shorts, comments, suggested videos, end screens and more.', h('button', { class: 'btn', onclick: () => { closeSettings(); v1ShieldPage('youtube'); } }, 'YouTube')),
+        row('Use secure connections (HTTPS)', 'Opens sites over HTTPS when they support it, even from a plain http:// link. If a site has no working HTTPS, Oto goes back to http:// and shows “Not secure”.', sw(st.httpsUpgrade !== false, (on) => setPref('httpsUpgrade', on))),
         row('Ask sites not to sell or share my data', 'Sends the Global Privacy Control and Do Not Track signals.', sw(st.gpc, (on) => setPref('gpc', on)))),
       section('Site permissions', permBox),
       section('Browsing data',

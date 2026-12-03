@@ -28,6 +28,22 @@ module.exports = async (t) => {
   await t.sleep(400);
   const scTitle = await t.js("(document.querySelector('.v1-err h1, .v1-err h2, .v1-err .tt') || {}).textContent || ''");
   t.check('a site on the threat list (scams) is blocked, with the scam warning', /"code":"danger"/.test(sc) && /"desc":"scam"/.test(sc) && /scams or attacks/.test(scTitle), sc + ' | ' + scTitle);
+  // (1.9.21) HTTPS upgrades: with them on, a plain http:// address is tried over https:// first. The test sites have
+  // no working HTTPS, so Oto goes back to http:// by itself (no error left on screen) and doesn't try that site again
+  await t.js("(setPref('httpsUpgrade', true), 1)"); await t.sleep(300);
+  const tries = () => new Promise((res) => require('http').get(`http://127.0.0.1:${process.env.OTO_E2E_HTTP}/__tls-tries`, (r) => { let b = ''; r.on('data', (d) => { b += d; }); r.on('end', () => res(Number(b))); }).on('error', () => res(-1)));
+  const tr0 = await tries();
+  await t.open('http://upgrade.site/', 1200);
+  let up = '';
+  for (let i = 0; i < 30; i++) { up = await t.js('JSON.stringify({ url: V.get(activeTab().id).wv.getURL(), err: V.get(activeTab().id).error || null })'); if (/"url":"http:\/\/upgrade\.site\/","err":null/.test(up)) break; await t.sleep(250); }
+  const tr1 = await tries();
+  await t.js("(loadIn(activeTab(), 'http://upgrade.site/again'), 1)"); await t.sleep(1500);
+  const tr2 = await tries();
+  const again = await t.js('V.get(activeTab().id).wv.getURL()');
+  await t.open('http://localhost:' + process.env.OTO_E2E_HTTP + '/', 1200);
+  const tr3 = await tries();
+  await t.js("(setPref('httpsUpgrade', false), 1)");
+  t.check('HTTPS upgrade: http:// is tried over https:// first, falls back to http:// by itself when there is no working HTTPS, and isn’t retried; local addresses are left alone', tr1 > tr0 && /"url":"http:\/\/upgrade\.site\/","err":null/.test(up) && tr2 === tr1 && again === 'http://upgrade.site/again' && tr3 === tr2, JSON.stringify({ tr0, tr1, tr2, tr3, up, again }));
   await t.open('http://fine.site/');
   t.check('a normal site still opens', (await t.js('JSON.stringify(V.get(activeTab().id).error || null)')) === 'null');
 };

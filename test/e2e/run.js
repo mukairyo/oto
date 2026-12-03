@@ -31,8 +31,9 @@ function run(cmd, args, env, timeout) {
   for (const suite of want) {
     const profile = fs.mkdtempSync(path.join(os.tmpdir(), `oto-e2e-${suite}-`));
     const mod = require(path.join(__dirname, 'suites', `${suite}.js`));
-    // every profile starts as "already set up" (first-run setup and intro skipped), like a normal user's second start
-    fs.writeFileSync(path.join(profile, 'state.json'), JSON.stringify({ onboarded: true, lastSeenVersion: require('../../package.json').otoVersion, settings: { v1Intro: false, showWhatsNew: false, v1IntroSound: false } }));
+    // every profile starts as "already set up" (first-run setup and intro skipped), like a normal user's second start;
+    // HTTPS upgrades start off, since the test sites are plain http:// (the https suite turns them on to test them)
+    fs.writeFileSync(path.join(profile, 'state.json'), JSON.stringify({ onboarded: true, lastSeenVersion: require('../../package.json').otoVersion, settings: { v1Intro: false, showWhatsNew: false, v1IntroSound: false, httpsUpgrade: false } }));
     for (const [f, make] of Object.entries(mod.seed || {})) fs.writeFileSync(path.join(profile, f), make()); // files the suite needs before Oto starts
     const out = path.join(profile, '..', `oto-e2e-${suite}-${process.pid}.json`);
     const env = { ...process.env, OTO_E2E_SUITE: suite, OTO_E2E_PROFILE: profile, OTO_E2E_OUT: out, OTO_E2E_RULES: srv.rules, OTO_E2E_HTTP: String(srv.httpPort), OTO_E2E_HTTPS: String(srv.httpsPort), OTO_UBOL_TESTS: '1', OTO_FEEDBACK_URL: `http://127.0.0.1:${srv.httpPort}/__feedback`, OTO_TOR_FAKE: path.join(__dirname, 'fake-tor.js'), OTO_FAKE_TOR_LOG: `${out}.tor.log`, OTO_FAKE_TOR_PID: `${out}.tor.pid` }; // (uBOL's test rules: localhost only)

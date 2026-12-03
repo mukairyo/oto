@@ -80,7 +80,7 @@ module.exports = function createShield(ctx) {
     ses.webRequest.onBeforeRequest({ urls: ['<all_urls>'] }, (d, cb) => {
       noteOpening(d);
       if (dangerCheck(d)) return cb({ cancel: true });
-      if (d.resourceType === 'mainFrame') { const clean = cleanLink(d); return cb(clean ? { redirectURL: clean } : {}); }
+      if (d.resourceType === 'mainFrame') { const clean = navRewrite(d); return cb(clean ? { redirectURL: clean } : {}); }
       let h;
       try { h = new URL(d.url).hostname.toLowerCase().replace(/\.+$/, ''); } catch { return cb({}); }
       const pageHost = pageHostOf(d.webContentsId);
@@ -176,6 +176,42 @@ module.exports = function createShield(ctx) {
   // of tracker blocking, so off with the Trackers switch, with Shield off, and for a site that has Shield off.
   const { cleanNavigation } = require('./clean-url.js');
   const cleanLink = (d) => (d.resourceType === 'mainFrame' && d.method === 'GET' && features().lists !== 'basic' && !shieldAllowed(shieldHost(d.url)) ? cleanNavigation(d.url) : '');
+  // ---- (1.9.21) HTTPS upgrades, like Chrome's: a page opened over plain http:// is tried over https:// first. If the
+  // secure version doesn't work (no HTTPS there, a broken certificate, the connection fails), Oto goes back to http://
+  // for that site for the rest of the session, and the address shows "Not secure" as before. Not for addresses on
+  // this computer or your home network, ones with their own port, or Tor's .onion sites.
+  const httpOnly = new Map(); // host -> when it was found to have no working HTTPS (this session)
+  const upgradedNav = new Map(); // webContents id -> { host, http } of the upgrade in flight
+  const UPGRADE_SKIP = /(^|\.)(localhost|local|lan|home|internal|intranet|corp|test|example|invalid|onion|home\.arpa)$/i;
+  function httpsUpgrade(d) {
+    if (d.resourceType !== 'mainFrame' || d.method !== 'GET' || ctx.httpsUpgradeOn() === false) return '';
+    let u; try { u = new URL(d.url); } catch { return ''; }
+    if (u.protocol !== 'http:' || u.port || u.username || u.password) return '';
+    const host = u.hostname.toLowerCase().replace(/\.+$/, '');
+    if (!host.includes('.') || UPGRADE_SKIP.test(host) || /^[\d.]+$/.test(host) || host.startsWith('[')) return '';
+    if (httpOnly.has(host)) return '';
+    u.protocol = 'https:';
+    upgradedNav.set(d.webContentsId, { host, http: d.url, at: Date.now() });
+    if (upgradedNav.size > 500) upgradedNav.clear();
+    return u.href;
+  }
+  // Called when a page's main frame fails to load: if it was Oto's upgrade that failed, remember the site has no
+  // working HTTPS and load the http:// address that was asked for. Returns that address, or '' if it wasn't an upgrade.
+  function httpsUpgradeFailed(wcId, failedUrl, code) {
+    const up = upgradedNav.get(wcId);
+    if (!up || Date.now() - up.at > 60000) return '';
+    let host = ''; try { const f = new URL(failedUrl); if (f.protocol !== 'https:') return ''; host = f.hostname.toLowerCase().replace(/\.+$/, ''); } catch { return ''; }
+    if (host !== up.host) return '';
+    // connection, TLS and certificate errors mean "no working HTTPS here"; -3 (stopped) and -105 (no such host, which
+    // http:// wouldn't fix either) don't
+    if (code === -3 || code === -105 || code > -100 || code <= -400) return '';
+    upgradedNav.delete(wcId);
+    httpOnly.set(host, Date.now());
+    return up.http;
+  }
+  // a successful secure load ends the watch
+  const httpsUpgradeDone = (wcId) => upgradedNav.delete(wcId);
+  const navRewrite = (d) => httpsUpgrade(d) || cleanLink(d);
   // The page a tab is opening, remembered from its own request: in a brand-new tab the first page's scripts can be
   // asked for before Chromium has given the frame or the tab that address (both still say ""), and then no
   // "third-party" rule applied (the thirdparty suite caught that about one run in three).
@@ -192,7 +228,7 @@ module.exports = function createShield(ctx) {
     b.onBeforeRequest = (d, cb) => {
       if (dangerCheck(d)) return cb({ cancel: true });
       noteOpening(d);
-      const clean = cleanLink(d);
+      const clean = navRewrite(d);
       if (clean) return cb({ redirectURL: clean });
       return shieldAllowed(pageHostOf(d.webContentsId)) ? cb({}) : ob(withSource(d, () => pageUrlOf(d.webContentsId)), cb);
     };
@@ -263,7 +299,7 @@ module.exports = function createShield(ctx) {
     if (d.resourceType === 'mainFrame') { let wc = null; try { wc = webContents.fromId(d.webContentsId); } catch {} sendVia(wc, 'danger', { wcId: d.webContentsId, url: d.url, host, kind }); }
     return true;
   }
-  const dangerOnly = (d, cb) => cb(dangerCheck(d) ? { cancel: true } : {});
+  const dangerOnly = (d, cb) => { if (dangerCheck(d)) return cb({ cancel: true }); const up = httpsUpgrade(d); cb(up ? { redirectURL: up } : {}); }; // (1.9.21) HTTPS upgrades stay on with blocking off
 
   const blockerSessions = new Set();
   let blockerP = null;
@@ -455,7 +491,7 @@ module.exports = function createShield(ctx) {
   }
 
   return {
-    enableBlocking, disableBlocking, shieldHost, shieldAllowed, shieldLevel, shieldListsAt, regDomain, dangerUpdate, dangerCount, setupShieldIPC,
+    enableBlocking, disableBlocking, shieldHost, shieldAllowed, shieldLevel, shieldListsAt, regDomain, dangerUpdate, dangerCount, httpsUpgradeFailed, httpsUpgradeDone, setupShieldIPC,
     dangerOf: (host) => (SHIELD.conf.danger === false ? '' : dangerOf(host)),
     SHIELD, DANGER, FP_SESSION, features, rtcApply, rtcRefresh, markWeb,
     mode: () => blockingMode,

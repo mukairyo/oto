@@ -296,6 +296,15 @@ function guardWebContent(contents, tab) {
     const main = ev && typeof ev.isMainFrame === 'boolean' ? ev.isMainFrame : isMain, same = ev && ev.isSameDocument;
     if (main && !same) SH.rtcApply(contents, (ev && ev.url) || url);
   });
+  // (1.9.21) HTTPS upgrades (main/shield.js): the secure version didn't work, so the http:// address is opened instead
+  contents.on('did-fail-load', (_e, code, _desc, url, isMain) => {
+    if (!isMain) return;
+    const back = SH.httpsUpgradeFailed(contents.id, url, code);
+    if (!back) return;
+    sendVia(contents, 'https-fallback', { wcId: contents.id, url, back }); // Oto's window: this failure isn't one to show
+    setImmediate(() => { try { if (!contents.isDestroyed()) contents.loadURL(back); } catch {} });
+  });
+  contents.on('did-finish-load', () => SH.httpsUpgradeDone(contents.id));
   // Websites can't send you to local files or browser-internal pages (only you can, by typing them):
   // a page that isn't itself a local file can't navigate itself or a frame to file:, view-source:, chrome: …
   const sameOrigin = (a, b) => { try { const x = new URL(a), y = new URL(b); return x.protocol === y.protocol && x.host === y.host; } catch { return false; } };
@@ -515,6 +524,7 @@ const OTO_VERSION = (() => { try { return require('./package.json').otoVersion |
 const CTX = {
   readJSON, writeJSON, saveOrWarn, saveTextOrWarn, damagedFile, userFile, send, sendVia: (...a) => sendVia(...a), OTO_VERSION, displayVersion,
   get win() { return win; }, get prefs() { return prefs; }, get account() { return ACCOUNT; },
+  httpsUpgradeOn: () => prefs.httpsUpgrade !== false, // (1.9.21) Settings → Privacy → Use secure connections
 };
 const UPDATES = require('./main/updates.js')(CTX);
 const { setupUpdates, ownerLoad, checkForUpdates, updateChannel } = UPDATES;

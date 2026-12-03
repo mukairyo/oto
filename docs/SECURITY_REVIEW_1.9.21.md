@@ -24,6 +24,7 @@ and it doesn't show Oto is free of security problems.
 | Page-triggered video screenshot | Any page could copy an image of itself to the clipboard at will | Front tab, focused window, rate-limited, size-checked |
 | Open IPC channels had no size limit | A taken-over renderer could flood the main process | Size and depth limits on `oto:page`, `crx-*`, `@ghostery/*` too |
 | Custom UI CSS could load web URLs | CSS attribute selectors + `url()` could leak values shown in Oto's window; CSS can arrive by backup or sync | `url()` (except `data:`), `@import`, `image-set()` neutralised |
+| No HTTPS upgrade | Plain `http://` links loaded in the clear (readable and changeable on the network) | HTTPS-first for main-frame GET navigations, per-site fallback to `http://` on TLS/connection errors for the session; local, home-network, `.onion` and non-default ports skipped |
 | Account secrets under Linux `basic_text` | Sync key and tokens written with a fixed, public key | Real lock required (`main/keyring.js`), otherwise memory only; weak copies moved off disk |
 
 ## Still open

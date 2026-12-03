@@ -159,6 +159,7 @@ const FEEDBACK = [], FEEDBACK_FAIL = [];
 function handler(req, res) {
   const host = String(req.headers.host || '').split(':')[0].toLowerCase().replace(/\.$/, '').replace(/\.sec$/, '.site');
   const url = new URL(req.url, 'http://x');
+  if (url.pathname === '/__tls-tries') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(String(TLS_TRIES.n)); }
   // (1.8.1) stand-in for Oto's feedback service: remembers what arrived; ?fail=1 on the next answer says no
   if (url.pathname === '/__feedback') {
     if (req.method === 'POST') { let b = ''; req.on('data', (d) => { b += d; }); req.on('end', () => { FEEDBACK.push({ body: b, apikey: req.headers.apikey || '' }); const no = FEEDBACK_FAIL.shift(); res.writeHead(no ? 429 : 200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(no ? { ok: false } : { ok: true, id: FEEDBACK.length, emailed: true })); }); return undefined; }
@@ -238,8 +239,11 @@ function selfSigned() {
   if (!made) throw new Error('openssl is needed to make the test certificate');
   return { key: fs.readFileSync(key), cert: fs.readFileSync(crt) };
 }
+const TLS_TRIES = { n: 0 };
 async function start() {
   const h = http.createServer(handler), s = https.createServer(selfSigned(), handler);
+  // (1.9.21) a secure (TLS) connection attempt reaching the plain http server: how the https suite sees Oto's HTTPS upgrade try
+  h.on('clientError', (err, sock) => { if (/HPE_INVALID_METHOD|INVALID/i.test(String(err && err.code))) TLS_TRIES.n++; try { sock.destroy(); } catch {} });
   await Promise.all([new Promise((r) => h.listen(0, '127.0.0.1', r)), new Promise((r) => s.listen(0, '127.0.0.1', r))]);
   const hp = h.address().port, sp = s.address().port;
   return {
