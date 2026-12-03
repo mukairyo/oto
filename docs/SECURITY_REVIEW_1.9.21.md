@@ -35,5 +35,5 @@ and it doesn't show Oto is free of security problems.
   accounts, which has to ship together with Oto for Android (it signs in to the same accounts).
 - **Build tools:** `tar` and `minimatch` advisories remain in electron-builder's dependency tree (build-time only; the
   only offered fix downgrades electron-builder).
-- **Independent verification:** no outside audit, no code signing yet, no OpenSSF Scorecard.
+- **Independent verification:** no outside audit and no code signing yet. The OpenSSF Scorecard (`.github/workflows/scorecard.yml`) now gives a weekly public score of how the repository is run.
 - Items from earlier reviews still listed in `docs/SECURITY_REVIEW_1.7.12.md`.
