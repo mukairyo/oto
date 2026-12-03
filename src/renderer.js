@@ -893,7 +893,7 @@ function openWsDialog(ws = null, { focusColours = false } = {}) {
   $('#wsEmojiInput').value = wsEdit.emoji;
   paintWsIconPreview();
   const preview = () => { themePreview = { colors: wsEdit.colors, intensity: wsEdit.intensity, grain: wsEdit.grain }; applyTheme(); };
-  // (1.9.20) the space colours picker is gone: Oto's looks (Oto and Frutiger Aero) don't show space colours. A space
+  // (1.9.20) the space colours picker is gone: Oto's look doesn't show space colours. A space
   // keeps the colours it has (new ones get a preset); only the dev-only old look still offers the picker.
   const colours = typeof SKIN_AVOCADO !== 'undefined' && SKIN_AVOCADO;
   $('#wsPicker').closest('.field').hidden = !colours;
