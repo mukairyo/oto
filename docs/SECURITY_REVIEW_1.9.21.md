@@ -25,6 +25,7 @@ and it doesn't show Oto is free of security problems.
 | Open IPC channels had no size limit | A taken-over renderer could flood the main process | Size and depth limits on `oto:page`, `crx-*`, `@ghostery/*` too |
 | Custom UI CSS could load web URLs | CSS attribute selectors + `url()` could leak values shown in Oto's window; CSS can arrive by backup or sync | `url()` (except `data:`), `@import`, `image-set()` neutralised |
 | No HTTPS upgrade | Plain `http://` links loaded in the clear (readable and changeable on the network) | HTTPS-first for main-frame GET navigations, per-site fallback to `http://` on TLS/connection errors for the session; local, home-network, `.onion` and non-default ports skipped |
+| Right-click / app-window links opened as tabs without scheme checks | A page's `file:`, `data:` or `chrome:` link opened as a tab via the context menu or an Oto App window (browser-initiated, so past the navigation guards) | `pageLinkOk()` for menu actions; app windows pass on `http(s)` only |
 | Account secrets under Linux `basic_text` | Sync key and tokens written with a fixed, public key | Real lock required (`main/keyring.js`), otherwise memory only; weak copies moved off disk |
 
 ## Still open

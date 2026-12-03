@@ -505,7 +505,8 @@ function openAppWindow(url) {
   appWins.set(u.origin, w);
   w.on('closed', () => appWins.delete(u.origin));
   const wc = w.webContents;
-  const toOto = (link) => { send('tab:open', { url: link, background: false }); if (win) { if (win.isMinimized()) win.restore(); win.focus(); } };
+  // (1.9.21) only web addresses go on to a tab: an app's page could otherwise get a local file, a data: page or a browser page opened as an Oto tab
+  const toOto = (link) => { try { if (!/^https?:$/.test(new URL(link).protocol)) return; } catch { return; } send('tab:open', { url: link, background: false }); if (win) { if (win.isMinimized()) win.restore(); win.focus(); } };
   wc.setWindowOpenHandler(({ url: link }) => { try { if (new URL(link).origin === u.origin) return { action: 'allow' }; } catch {} toOto(link); return { action: 'deny' }; });
   // Stay in the app window for the app's own site and for real sign-in pages; everything else opens in Oto.
   wc.on('will-navigate', (e, link) => { try { const o = new URL(link); if (o.origin !== u.origin && !appMayNavigate(u, o)) { e.preventDefault(); toOto(link); } } catch { e.preventDefault(); } });
@@ -552,6 +553,16 @@ function showContextMenu(wc, p) {
   }
   showNativeContextMenu(wc, p);
 }
+// (1.9.21) "Open link in new tab" and friends from a page's right-click menu: the address comes from the page, so the same
+// rules as the page's own links apply: no local files (unless the page is one), no data:, javascript: or browser pages.
+// Pictures written into the page (data:image/…) may still be opened.
+function pageLinkOk(url, pageUrl, image = false) {
+  const u = String(url || '');
+  if (/^(https?|blob|mailto):/i.test(u)) return true;
+  if (image && /^data:image\/(png|jpe?g|gif|webp|avif|bmp|x-icon);/i.test(u)) return true;
+  if (/^file:/i.test(u)) return /^file:/i.test(String(pageUrl || ''));
+  return false;
+}
 function ctxAction(act, arg) {
   if (!lastCtx) return;
   const { wc, p } = lastCtx;
@@ -561,8 +572,8 @@ function ctxAction(act, arg) {
     case 'back': return wc.navigationHistory.goBack();
     case 'forward': return wc.navigationHistory.goForward();
     case 'reload': return wc.reload();
-    case 'openTab': return send('tab:open', { url: p.linkURL, background: false, link: true });
-    case 'openBg': return open(p.linkURL, true);
+    case 'openTab': return pageLinkOk(p.linkURL, wc.getURL()) && send('tab:open', { url: p.linkURL, background: false, link: true });
+    case 'openBg': return pageLinkOk(p.linkURL, wc.getURL()) && open(p.linkURL, true);
     case 'copyLink': return clipboard.writeText(p.linkURL);
     case 'copyText': return clipboard.writeText(String(arg || ''));
     case 'copy': return wc.copy();
@@ -571,7 +582,7 @@ function ctxAction(act, arg) {
     case 'undo': return wc.undo();
     case 'redo': return wc.redo();
     case 'selectAll': return wc.selectAll();
-    case 'openImage': return open(p.srcURL, false);
+    case 'openImage': return pageLinkOk(p.srcURL, wc.getURL(), true) && open(p.srcURL, false);
     case 'saveImage': return wc.downloadURL(p.srcURL);
     case 'copyImage': return wc.copyImageAt(p.x, p.y);
     case 'copyImageAddr': return clipboard.writeText(p.srcURL);
@@ -586,7 +597,7 @@ function showNativeContextMenu(wc, p) {
   const t = [];
   const open = (url, background) => send('tab:open', { url, background });
   const sep = { type: 'separator' };
-  if (p.linkURL) {
+  if (p.linkURL && pageLinkOk(p.linkURL, wc.getURL())) {
     t.push(
       { label: 'Open link in new tab', click: () => send('tab:open', { url: p.linkURL, background: false, link: true }) },
       { label: 'Open link in background tab', click: () => open(p.linkURL, true) },
@@ -597,7 +608,7 @@ function showNativeContextMenu(wc, p) {
   }
   if (p.mediaType === 'image' && p.srcURL) {
     t.push(
-      { label: 'Open image in new tab', click: () => open(p.srcURL, false) },
+      { label: 'Open image in new tab', click: () => { if (pageLinkOk(p.srcURL, wc.getURL(), true)) open(p.srcURL, false); } },
       { label: 'Save image', click: () => wc.downloadURL(p.srcURL) },
       { label: 'Copy image', click: () => wc.copyImageAt(p.x, p.y) },
       { label: 'Copy image address', click: () => clipboard.writeText(p.srcURL) },
