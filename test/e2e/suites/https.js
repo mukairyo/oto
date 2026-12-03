@@ -1,8 +1,9 @@
 'use strict';
 // Certificate checks stay on, and the dangerous-site check blocks redirects and disguised hosts.
 module.exports = async (t) => {
-  await t.open(`https://bad.sec/`, 3500);
-  const err = await t.js('JSON.stringify(V.get(activeTab().id).error || null)');
+  await t.open(`https://bad.sec/`, 1500);
+  let err = 'null';
+  for (let i = 0; i < 40 && !/CERT/.test(err); i++) { err = await t.js('JSON.stringify(V.get(activeTab().id).error || null)'); if (!/CERT/.test(err)) await t.sleep(250); } // up to ~10 s: a busy Windows runner can take a while
   t.check('a site with an untrusted certificate shows the certificate warning', /CERT/.test(err), err);
   for (const [label, url] of [['direct', 'http://evil.site/'], ['trailing dot', 'http://evil.site./'], ['uppercase', 'http://EVIL.SITE/'], ['redirect', 'http://fine.site/go?to=http%3A%2F%2Fevil.site%2F']]) {
     await t.open(url, 1500);

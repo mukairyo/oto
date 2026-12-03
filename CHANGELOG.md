@@ -26,6 +26,8 @@ What's new and what got fixed in each version of Oto. Oto updates itself — you
 - **Seeing all your screens is asked first:** sites must ask before they can list your screens and place windows on them (as in Chrome).
 - **Page-triggered screenshots are limited:** Oto's video screenshot (asked for by a message from the page) only works for the tab you're looking at, at most every 2 seconds.
 - **Size limits on every message channel:** the channels web pages and extensions use now have the same size and depth limits as Oto's own.
+- **Your own CSS can't reach the web:** custom CSS for Oto's window (Settings → Mods, which can also arrive from a backup or another device) can no longer load pictures or files from web addresses, which could have been used to leak what Oto's window shows. Pictures written into the CSS (`data:`) still work.
+- **Linux without a keyring:** your Oto account's sync key and sign-in tokens are no longer written to disk under Linux's fixed-key fallback "lock" (any program could read them). Without GNOME Keyring or KWallet running they stay in memory for the session, like your saved passwords already did.
 
 ## 1.9.20 — Round window buttons
 

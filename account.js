@@ -20,7 +20,11 @@ function setupAccount(ctx) {
   const { ipcMain, app, safeStorage, net, readJSON, writeJSON, send, pwSyncExport, pwSyncMerge, OTO_VERSION } = ctx;
   const saveOrWarn = ctx.saveOrWarn || ((n, d) => { try { writeJSON(n, d); return true; } catch { return false; } });
   const configured = () => !!(SUPABASE_URL && SUPABASE_KEY);
-  const canSeal = () => { try { return safeStorage.isEncryptionAvailable(); } catch { return false; } };
+  // (1.9.21) a real lock only: on Linux with no keyring running, Electron's fallback "lock" uses the same fixed key on
+  // every computer, and the sync key (which opens every synced password) would be readable by any program. Then these
+  // stay in memory for the session instead, exactly as when Windows can't encrypt.
+  const { strongLock } = require('./main/keyring.js');
+  const canSeal = () => strongLock(safeStorage, { packaged: !!(app && app.isPackaged) });
   // Login tokens, the sync key and a pending password are only written to disk encrypted by Windows (DPAPI).
   // If Windows can't encrypt (rare), they stay in memory for this session only: you're signed in until Oto
   // closes, and nothing readable is left on disk. ({ p: … } is the old readable format, only read to migrate.)
@@ -38,7 +42,8 @@ function setupAccount(ctx) {
   // they fail and keep working until Oto closes; the password change refuses to start unless its save succeeds.
   const saveA = () => saveOrWarn('account.json', A, 'your Oto account sign-in');
   // Older versions could save these readable (Base64) when encryption was unavailable: re-protect them now.
-  { let moved = false; for (const k of ['access', 'refresh', 'key', 'pendingPw']) if (A[k] && A[k].p) { const v = unseal(A[k]); if (v == null) delete A[k]; else A[k] = seal(v); moved = true; } if (moved) saveA(); }
+  // (1.9.21) …and ones locked with Linux's fixed-key fallback come off the disk too (into memory for this session)
+  { let moved = false; for (const k of ['access', 'refresh', 'key', 'pendingPw']) if (A[k] && (A[k].p || (A[k].e && !canSeal()))) { const v = unseal(A[k]); if (v == null) delete A[k]; else A[k] = seal(v); moved = true; } if (moved) saveA(); }
   // Signed in = tokens AND the data key (the key comes from your password; without it sync can't work).
   const signedIn = () => !!(A.userId && A.refresh && A.key);
   const status = () => ({

@@ -23,6 +23,8 @@ and it doesn't show Oto is free of security problems.
 | `window-management` always granted | Screen layout exposed, windows placed on other screens | Asked like other permissions |
 | Page-triggered video screenshot | Any page could copy an image of itself to the clipboard at will | Front tab, focused window, rate-limited, size-checked |
 | Open IPC channels had no size limit | A taken-over renderer could flood the main process | Size and depth limits on `oto:page`, `crx-*`, `@ghostery/*` too |
+| Custom UI CSS could load web URLs | CSS attribute selectors + `url()` could leak values shown in Oto's window; CSS can arrive by backup or sync | `url()` (except `data:`), `@import`, `image-set()` neutralised |
+| Account secrets under Linux `basic_text` | Sync key and tokens written with a fixed, public key | Real lock required (`main/keyring.js`), otherwise memory only; weak copies moved off disk |
 
 ## Still open
 

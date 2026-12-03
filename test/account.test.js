@@ -28,6 +28,20 @@ test('without Windows encryption nothing readable is written to disk', () => {
   assert.ok(a.refresh.m, 'kept in memory for this session only');
 });
 
+test('(1.9.21) installed on Linux with only the fixed-key fallback lock: the sync key and tokens leave the disk', () => {
+  const m = install({ canEncrypt: true });
+  m.electron.safeStorage.getSelectedStorageBackend = () => 'basic_text';
+  m.electron.app.isPackaged = true;
+  const mem = memFiles({ 'account.json': { userId: 'u1', refresh: { e: Buffer.from('ENC:REFRESH').toString('base64') }, key: { e: Buffer.from('ENC:KEY').toString('base64') } } });
+  delete require.cache[require.resolve('../account.js')];
+  const plat = Object.getOwnPropertyDescriptor(process, 'platform'); Object.defineProperty(process, 'platform', { value: 'linux' });
+  try {
+    require('../account.js')({ ...m.electron, net: {}, readJSON: mem.readJSON, writeJSON: mem.writeJSON, send: () => {}, pwSyncExport: () => ({ entries: [], deleted: [] }), pwSyncMerge: () => 0, OTO_VERSION: 'test' });
+  } finally { Object.defineProperty(process, 'platform', plat); m.restore(); }
+  const a = mem.files['account.json'];
+  assert.ok(a.refresh.m && !a.refresh.e && a.key.m && !a.key.e, JSON.stringify(a));
+});
+
 test('the PC lock is gone: no lock channels except status, and it reports off', async () => {
   const { m, acc } = load(true, {});
   const chans = [...m.electron.ipcMain.handlers.keys()].filter((c) => c.startsWith('lock:'));

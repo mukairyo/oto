@@ -202,11 +202,20 @@ function applyCustomization() {
   let style = document.getElementById('otoMods');
   if (!style) { style = document.createElement('style'); style.id = 'otoMods'; document.head.append(style); }
   const mods = st.mods || {};
-  style.textContent = `${MODS.filter((m) => mods[m.id]).map((m) => m.css).join('\n')}\n/* your CSS */\n${st.userCss || ''}`;
+  style.textContent = `${MODS.filter((m) => mods[m.id]).map((m) => m.css).join('\n')}\n/* your CSS */\n${safeUserCss(st.userCss)}`;
   if ($('#empty') && !$('#empty').classList.contains('gone')) updateClock();
   updateOverlay();
 }
 
+// (1.9.21) Your own CSS restyles Oto's window, so it may not reach the network: CSS can load a picture from any
+// address, and picking which picture by what an input in Oto shows would leak it (your CSS can also arrive from a
+// backup file or another device). Pictures from data: still work; web addresses, @import and image-set() don't.
+function safeUserCss(css) {
+  let s = String(css || '').slice(0, 200000).replace(/\\/g, ''); // no CSS escapes (they could spell "url(" around the checks)
+  s = s.replace(/@import/gi, '@import-blocked').replace(/(-webkit-)?image-set\s*\(/gi, 'image-set-blocked(').replace(/\b(src|image|cross-fade|element)\s*\(/gi, '$1-blocked(');
+  s = s.replace(/url\s*\((?!\s*['"]?\s*data:)/gi, 'url-blocked(');
+  return s;
+}
 // ================================================================ motion: curve editor + live preview
 const MOTION_PRESETS = {
   smooth: { name: 'Smooth', curve: [0.2, 0.8, 0.2, 1], ms: 280 },
