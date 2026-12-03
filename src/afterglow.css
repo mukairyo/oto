@@ -120,6 +120,8 @@ body.skin-glow.space-home #settings :is(h1, .set-title) { background: var(--ag-t
 /* ---------- controls everywhere: round pills ---------- */
 body.skin-glow .seg { background: rgba(255,255,255,.05) !important; border: 0 !important; border-radius: 999px !important; }
 body.skin-glow .seg button { border-radius: 999px !important; }
+body.skin-glow.space-home #settings .seg { border-radius: 999px !important; background: rgba(255,255,255,.04) !important; box-shadow: inset 0 0 0 1px rgba(255,255,255,.08) !important; }
+body.skin-glow.space-home #settings .seg button { border-radius: 999px !important; }
 body.skin-glow .seg button.on, body.skin-glow.space-home #settings .seg button.on, body.skin-glow.space-home #library .seg button.on, body.skin-glow.space-home #library .chip.on {
   background: var(--ag-pill) !important; color: #121016 !important; font-weight: 700 !important; box-shadow: 0 4px 16px -6px rgba(180,168,255,.6) !important;
 }
