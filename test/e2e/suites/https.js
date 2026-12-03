@@ -20,7 +20,14 @@ module.exports = async (t) => {
   await t.js("(loadIn(activeTab(), 'http://fine.site/'), 1)"); await t.sleep(2500);
   const after = await t.js('JSON.stringify({ err: V.get(activeTab().id).error || null, url: V.get(activeTab().id).wv.getURL() })');
   t.check('after a warning, the same tab opens a normal site (no leftover warning)', /"err":null,"url":"http:\/\/fine\.site\/"/.test(after), after);
+  // (1.9.21) the threat list (scams, fake shops): a listed site and its subdomains get the warning, with its own title
+  await t.open('http://shop.scam.site/', 1500);
+  let sc = 'null';
+  for (let i = 0; i < 26 && !/"code":"danger"/.test(sc); i++) { sc = await t.js('JSON.stringify(V.get(activeTab().id).error || null)'); if (!/"code":"danger"/.test(sc)) await t.sleep(250); }
+  await t.sleep(400);
+  const scTitle = await t.js("(document.querySelector('.v1-err h1, .v1-err h2, .v1-err .tt') || {}).textContent || ''");
+  t.check('a site on the threat list (scams) is blocked, with the scam warning', /"code":"danger"/.test(sc) && /"desc":"scam"/.test(sc) && /scams or attacks/.test(scTitle), sc + ' | ' + scTitle);
   await t.open('http://fine.site/');
   t.check('a normal site still opens', (await t.js('JSON.stringify(V.get(activeTab().id).error || null)')) === 'null');
 };
-module.exports.seed = { 'danger-lists.json': () => JSON.stringify({ at: Date.now(), malware: ['evil.site'], phishing: [] }) };
+module.exports.seed = { 'danger-lists.json': () => JSON.stringify({ at: Date.now(), malware: ['evil.site'], phishing: [], scam: ['scam.site'] }) };

@@ -203,15 +203,26 @@ module.exports = function createShield(ctx) {
     };
   }
   // ---- Dangerous sites (like Chrome's Safe Browsing): known malware and phishing hosts from URLhaus (abuse.ch)
-  // and the phishing filter by malware-filter. Updated twice a day; the check happens on this PC, nothing is sent anywhere.
-  const DANGER = { malware: new Set(), phishing: new Set(), allow: new Set(), at: 0 };
+  // and the phishing filter by malware-filter, plus (1.9.21) HaGeZi's Threat Intelligence Feeds, mini version
+  // (~170k phishing, malware, scam and fake-shop domains people actually run into; GPL-3.0 data, downloaded, not
+  // bundled). Updated every 4 hours; the check happens on this PC, nothing is sent anywhere.
+  const DANGER = { malware: new Set(), phishing: new Set(), scam: new Set(), allow: new Set(), at: 0 };
   const DANGER_LISTS = {
     malware: ['https://malware-filter.gitlab.io/malware-filter/urlhaus-filter-domains.txt', 'https://curbengh.github.io/malware-filter/urlhaus-filter-domains.txt', 'https://malware-filter.pages.dev/urlhaus-filter-domains.txt'],
     phishing: ['https://malware-filter.gitlab.io/malware-filter/phishing-filter-domains.txt', 'https://curbengh.github.io/malware-filter/phishing-filter-domains.txt', 'https://malware-filter.pages.dev/phishing-filter-domains.txt'],
+    scam: ['https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/wildcard/tif.mini-onlydomains.txt', 'https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/tif.mini-onlydomains.txt'],
   };
-  (() => { const d = readJSON('danger-lists.json', null); if (d) { const clean = (a) => new Set((Array.isArray(a) ? a : []).map(normHost).filter(Boolean)); DANGER.malware = clean(d.malware); DANGER.phishing = clean(d.phishing); DANGER.at = d.at || 0; } })();
+  const DANGER_KINDS = Object.keys(DANGER_LISTS);
+  const dangerCount = () => DANGER_KINDS.reduce((n, k) => n + DANGER[k].size, 0);
+  // Sites where anyone can get their own subdomain: a list naming the whole service (say glitch.me) mustn't flag every
+  // site on it. A subdomain there is flagged only when it's listed itself.
+  const SHARED_HOSTS = new Set(['glitch.me', 'github.io', 'gitlab.io', 'codeberg.page', 'pages.dev', 'workers.dev', 'r2.dev', 'web.app', 'firebaseapp.com', 'appspot.com',
+    'netlify.app', 'vercel.app', 'herokuapp.com', 'onrender.com', 'fly.dev', 'surge.sh', 'repl.co', 'replit.app', 'azurewebsites.net', 'cloudfront.net', 'amazonaws.com',
+    'blogspot.com', 'wordpress.com', 'wixsite.com', 'weebly.com', 'square.site', 'webflow.io', 'framer.website', 'carrd.co', 'notion.site', 'translate.goog',
+    'duckdns.org', 'ngrok.io', 'ngrok-free.app', 'ngrok.app', 'trycloudflare.com', '000webhostapp.com', 'sites.google.com', 'googleusercontent.com', 'myshopify.com']);
+  (() => { const d = readJSON('danger-lists.json', null); if (d) { const clean = (a) => new Set((Array.isArray(a) ? a : []).map(normHost).filter(Boolean)); for (const k of DANGER_KINDS) DANGER[k] = clean(d[k]); DANGER.at = d.at || 0; } })();
   async function dangerUpdate(force) {
-    if (!force && Date.now() - DANGER.at < 12 * 3600e3) return false;
+    if (!force && Date.now() - DANGER.at < 4 * 3600e3) return false;
     const out = {};
     for (const [kind, urls] of Object.entries(DANGER_LISTS)) {
       for (const u of urls) {
@@ -225,11 +236,10 @@ module.exports = function createShield(ctx) {
         } catch {}
       }
     }
-    if (!out.malware && !out.phishing) return false;
-    if (out.malware) DANGER.malware = new Set(out.malware);
-    if (out.phishing) DANGER.phishing = new Set(out.phishing);
+    if (!DANGER_KINDS.some((k) => out[k])) return false;
+    for (const k of DANGER_KINDS) if (out[k]) DANGER[k] = new Set(out[k]);
     DANGER.at = Date.now();
-    try { writeJSON('danger-lists.json', { at: DANGER.at, malware: [...DANGER.malware], phishing: [...DANGER.phishing] }); } catch (e) { console.warn('[oto] could not cache dangerous-site lists:', e && e.code); } // a cache: Oto re-downloads it
+    try { writeJSON('danger-lists.json', { at: DANGER.at, ...Object.fromEntries(DANGER_KINDS.map((k) => [k, [...DANGER[k]]])) }); } catch (e) { console.warn('[oto] could not cache dangerous-site lists:', e && e.code); } // a cache: Oto re-downloads it
     return true;
   }
   function dangerOf(host) {
@@ -237,12 +247,15 @@ module.exports = function createShield(ctx) {
     // names, other IPv4 spellings, IPv6. Then the host and each parent domain are checked (IPs only exactly).
     const all = hostAndParents(host);
     if (!all.length || DANGER.allow.has(all[0])) return '';
-    for (const h of all) { if (DANGER.phishing.has(h)) return 'phishing'; if (DANGER.malware.has(h)) return 'malware'; }
+    for (const [i, h] of all.entries()) {
+      if (i > 0 && SHARED_HOSTS.has(h)) break; // a shared service's own name covers only itself, not its users' sites
+      if (DANGER.phishing.has(h)) return 'phishing'; if (DANGER.malware.has(h)) return 'malware'; if (DANGER.scam.has(h)) return 'scam';
+    }
     return '';
   }
   // true = cancel this request. A page that is itself dangerous gets Oto's warning page instead.
   function dangerCheck(d) {
-    if (SHIELD.conf.danger === false || (!DANGER.malware.size && !DANGER.phishing.size)) return false;
+    if (SHIELD.conf.danger === false || !dangerCount()) return false;
     let host = '';
     try { const u = new URL(d.url); if (!/^(https?|wss?):$/.test(u.protocol)) return false; host = u.hostname; } catch { return false; }
     const kind = dangerOf(host);
@@ -371,7 +384,7 @@ module.exports = function createShield(ctx) {
     ipcMain.handle('shield:state', (_e, url) => {
       const host = shieldHost(url);
       const ft = features();
-      return { engine: engineMode(), ubol: { version: UBOL.current().version, at: UBOL.current().at, bundled: UBOL.current().bundled }, host, allowed: shieldAllowed(host), fp: ft.fp, protection: ft.mode, features: { trackers: ft.lists !== 'basic', annoyances: ft.lists === 'strict', recorders: ft.recorders, fp: ft.fp, webrtc: ft.webrtc }, danger: SHIELD.conf.danger !== false, dangerAt: DANGER.at, dangerCount: DANGER.malware.size + DANGER.phishing.size, annoy: shieldLevel() === 'strict', level: shieldLevel(), listsAt: shieldListsAt(), mode: blockingMode, filters: shieldLines().length, allow: [...SHIELD.allow].sort() };
+      return { engine: engineMode(), ubol: { version: UBOL.current().version, at: UBOL.current().at, bundled: UBOL.current().bundled }, host, allowed: shieldAllowed(host), fp: ft.fp, protection: ft.mode, features: { trackers: ft.lists !== 'basic', annoyances: ft.lists === 'strict', recorders: ft.recorders, fp: ft.fp, webrtc: ft.webrtc }, danger: SHIELD.conf.danger !== false, dangerAt: DANGER.at, dangerCount: dangerCount(), annoy: shieldLevel() === 'strict', level: shieldLevel(), listsAt: shieldListsAt(), mode: blockingMode, filters: shieldLines().length, allow: [...SHIELD.allow].sort() };
     });
     ipcMain.handle('shield:site', (_e, url, allow) => {
       const host = shieldHost(url);
@@ -435,14 +448,14 @@ module.exports = function createShield(ctx) {
     });
     ipcMain.handle('shield:danger', (_e, on) => { SHIELD.conf.danger = !!on; (ctx.saveOrWarn || writeJSON)('shield.json', SHIELD.conf, 'Oto Shield settings'); return SHIELD.conf.danger; });
     ipcMain.handle('shield:dangerAllow', (_e, host) => { const h = normHost(host); if (h) DANGER.allow.add(h); return true; }); // until Oto restarts
-    ipcMain.handle('shield:dangerUpdate', async () => { const ok = await dangerUpdate(true); return { ok, dangerAt: DANGER.at, dangerCount: DANGER.malware.size + DANGER.phishing.size }; });
+    ipcMain.handle('shield:dangerUpdate', async () => { const ok = await dangerUpdate(true); return { ok, dangerAt: DANGER.at, dangerCount: dangerCount() }; });
     ipcMain.handle('shield:fp', async (_e, on) => (await change(() => LV.setFeature(SHIELD.conf, 'fp', !!on))).fp);
     ipcMain.handle('shield:stats', () => pstatsView());
     ipcMain.handle('shield:statsReset', () => { PSTATS.days = {}; PSTATS.sites = {}; PSTATS.total = 0; PSTATS.since = Date.now(); pstatsSave(); return pstatsView(); });
   }
 
   return {
-    enableBlocking, disableBlocking, shieldHost, shieldAllowed, shieldLevel, shieldListsAt, regDomain, dangerUpdate, setupShieldIPC,
+    enableBlocking, disableBlocking, shieldHost, shieldAllowed, shieldLevel, shieldListsAt, regDomain, dangerUpdate, dangerCount, setupShieldIPC,
     dangerOf: (host) => (SHIELD.conf.danger === false ? '' : dangerOf(host)),
     SHIELD, DANGER, FP_SESSION, features, rtcApply, rtcRefresh, markWeb,
     mode: () => blockingMode,

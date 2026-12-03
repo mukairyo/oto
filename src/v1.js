@@ -695,10 +695,12 @@ function v1ErrorPage(v) {
     btns = [btn('Try again', 'reload', v1Retry, true)];
   } else if (isDanger) {
     kind = 'danger'; art = `<span class="v1-eico red">${icon('shield')}</span>`;
-    title = danger.kind === 'phishing' ? 'This site may steal your passwords' : 'This site spreads harmful software';
+    title = danger.kind === 'phishing' ? 'This site may steal your passwords' : danger.kind === 'scam' ? 'This site is known for scams or attacks' : 'This site spreads harmful software';
     msg = h('p', {}, h('b', {}, host), danger.kind === 'phishing'
       ? ' is on a list of fake sites that pretend to be a real one (phishing) to get your passwords or card details. Oto stopped before it opened.'
-      : ' is on a list of sites that spread malware. Oto stopped before it opened, so nothing was downloaded.');
+      : danger.kind === 'scam'
+        ? ' is on a threat list of sites used for scams, fake shops, phishing or harmful software. Oto stopped before it opened.'
+        : ' is on a list of sites that spread malware. Oto stopped before it opened, so nothing was downloaded.');
     btns = [btn('Go back', 'back', () => { const w = v.wv; try { if (w.canGoBack()) w.goBack(); else closeTab(activeTab().id); } catch {} }, true),
       btn('Continue anyway', 'alert', async () => { if (!confirm(`Open ${host} anyway? Oto thinks it is dangerous.`)) return; await oto.shield.dangerAllow(danger.host); SHP_DANGER.delete(v.wcId); try { v.wv.loadURL(danger.url); } catch {} })];
   } else if (cert) {

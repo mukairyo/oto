@@ -32,7 +32,7 @@ test('a dangerous site is refused while the full blocker is still starting, and 
   };
   try {
     delete require.cache[require.resolve('../main/shield.js')];
-    const files = memFiles({ 'danger-lists.json': { at: Date.now(), malware: ['evil.example'], phishing: [] } });
+    const files = memFiles({ 'danger-lists.json': { at: Date.now(), malware: ['evil.example'], phishing: [], scam: ['fakeshop.example', 'glitch.me'] } });
     const dir = require('fs').mkdtempSync(path.join(os.tmpdir(), 'oto-shield-'));
     const SH = require('../main/shield.js')({ readJSON: files.readJSON, writeJSON: files.writeJSON, userFile: (n) => path.join(dir, n), sendVia() {} });
     const ses = fakeSession();
@@ -40,6 +40,12 @@ test('a dangerous site is refused while the full blocker is still starting, and 
     // engine not ready yet
     assert.deepStrictEqual(await ses.ask('http://evil.example/x.js'), { cancel: true }, 'dangerous site refused during startup');
     assert.deepStrictEqual(await ses.ask('http://fine.example/'), {}, 'normal sites load');
+    // (1.9.21) the threat-intelligence list: a listed domain and its subdomains are refused; a shared hosting service on
+    // the list (glitch.me) stops only itself, not its users' sites
+    assert.deepStrictEqual(await ses.ask('https://shop.fakeshop.example/pay'), { cancel: true }, 'threat list: subdomain refused');
+    assert.deepStrictEqual(await ses.ask('https://glitch.me/'), { cancel: true }, 'threat list: a listed shared service itself');
+    assert.deepStrictEqual(await ses.ask('https://someones-project.glitch.me/'), {}, 'threat list: a site on a shared service is not flagged for the service');
+    assert.strictEqual(SH.dangerCount(), 3);
     release();
     assert.strictEqual(await starting, 'full');
     assert.deepStrictEqual(await ses.ask('http://evil.example/x.js'), { cancel: true }, 'still refused by the full engine');

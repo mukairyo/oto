@@ -3,6 +3,13 @@
 What's new and what got fixed in each version of Oto. Oto updates itself — you'll see
 "Oto x.y.z is ready — Restart" a few seconds after opening it when a new version is out.
 
+## 1.9.21 — Stronger dangerous-site protection
+
+- **A much bigger threat list:** Oto Shield's "Warn me about dangerous sites" now also uses HaGeZi's Threat Intelligence Feeds (mini version), about 170,000 domains used for scams, fake shops, phishing and malware, on top of the URLhaus malware list and the phishing filter. A site on it gets Oto's warning page ("This site is known for scams or attacks"), and downloads from it are stopped.
+- **Fresher lists:** the lists refresh about every 4 hours instead of twice a day, since attack sites come and go fast.
+- **Shared hosting sites aren't flagged as a whole:** if a list names a service where anyone can make a site (like glitch.me or github.io), only that exact address is flagged, not everyone's sites on it.
+- As before, the check happens on your PC; nothing about the sites you visit is sent anywhere.
+
 ## 1.9.20 — Round window buttons
 
 - **Round window buttons on Windows:** close, minimise and maximise are now three round coloured buttons, Mac style, that show their sign when you point at them. They sit in the top-left corner: in the sidebar's top row when the sidebar is open, or at the start of the top bar when it's collapsed or hidden. Settings → Appearance → Window buttons lets you put them on the right instead (close in the corner), or go back to the usual Windows buttons. Linux is unchanged: your window manager handles windows there.

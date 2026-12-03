@@ -21,7 +21,8 @@ history or saved tabs. (Before 1.3.3, private tabs wrongly used the normal saved
 | The pages you visit | those websites | when you browse (like any browser) |
 | What you type in the address bar | your search engine's suggestion service (DuckDuckGo, Google, Brave or Bing) | while you type, if suggestions are on |
 | Ad/tracker filter lists (download only) | GitHub (`raw.githubusercontent.com`, uBlock Origin / EasyList lists) | about once a week |
-| Malware and phishing lists (download only) | `malware-filter.gitlab.io`, `curbengh.github.io` or `malware-filter.pages.dev` | at most twice a day (checked hourly, downloaded when 12 hours old) |
+| Malware and phishing lists (download only) | `malware-filter.gitlab.io`, `curbengh.github.io` or `malware-filter.pages.dev` | about every 4 hours (checked hourly, downloaded when 4 hours old) |
+| Threat list: scams, fake shops, phishing, malware (download only; HaGeZi TIF mini) | `cdn.jsdelivr.net` or `raw.githubusercontent.com` | about every 4 hours, with the lists above |
 | Update check (download only) | GitHub (`github.com`, `api.github.com`) | at start, then every 30 minutes |
 | Widevine (protected video) | Google's component server | once, so Netflix/Spotify can play |
 | **Sync (only if you sign in)** | Supabase (`supabase.co`), Oto's account server | after changes, and every few minutes |

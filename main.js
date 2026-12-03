@@ -1023,7 +1023,7 @@ function setupIPC(ses) {
       oto: OTO_VERSION, channel: updateChannel(), update: UPDATES.updateState, latest: androidVer.latest || '',
       chrome: process.versions.chrome, electron: process.versions.electron, node: process.versions.node, v8: process.versions.v8,
       widevine, os: `${process.platform === 'win32' ? 'Windows' : process.platform} ${os.release()} (${process.arch})`,
-      lists: { level: shieldLevel(), at: shieldListsAt(), mode: SH.mode() }, danger: { at: DANGER.at, count: DANGER.malware.size + DANGER.phishing.size },
+      lists: { level: shieldLevel(), at: shieldListsAt(), mode: SH.mode() }, danger: { at: DANGER.at, count: SH.dangerCount() },
       android: androidVer.v,
     };
   });

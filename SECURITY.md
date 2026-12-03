@@ -81,8 +81,10 @@ from the Web Store, checking each update's signature. Private windows run no ext
 - **The installer is not code-signed yet**, so Windows SmartScreen warns the first time. Use the checksums or the
   attestation above to check your download.
 - The PC lock was removed in owner.16. Oto doesn't lock itself — use Windows sign-in to keep other people out of your PC.
-- Oto Shield's dangerous-site warnings use public malware and phishing lists. That helps, but it isn't the same as
-  Google Safe Browsing.
+- Oto Shield's dangerous-site warnings use public lists: URLhaus malware domains and the phishing filter (malware-filter),
+  and HaGeZi's Threat Intelligence Feeds (mini) for scams, fake shops, phishing and malware. They refresh about every
+  4 hours and are checked on your PC; nothing about the sites you visit is sent anywhere. That helps a lot, but public
+  lists always lag behind brand-new attack sites, and it isn't the same as Google Safe Browsing.
 - Fingerprint protection makes tracking harder. It does not make you anonymous.
 - Extensions added from files or folders haven't been reviewed by any store. Oto shows what they ask for before adding
   them, and doesn't give them access to local files.
