@@ -21,8 +21,10 @@ const path = require('path');
 const crypto = require('crypto');
 
 const src = fs.readFileSync(path.join(__dirname, '..', 'account.js'), 'utf8');
-const URL_ = process.env.OTO_SUPABASE_URL || src.match(/SUPABASE_URL = process\.env\.OTO_SUPABASE_URL \|\| '([^']+)'/)[1];
-const KEY = process.env.OTO_SUPABASE_KEY || src.match(/SUPABASE_KEY = process\.env\.OTO_SUPABASE_KEY \|\| '([^']+)'/)[1];
+// (1.9.21) account.js reads the switches through devEnv('…') now (ignored by an installed Oto): both forms are matched
+const fromSrc = (name) => { const m = src.match(new RegExp(`${name} = (?:process\\.env\\.OTO_${name}|devEnv\\('OTO_${name}'\\)) \\|\\| '([^']+)'`)); if (!m) throw new Error(`can't find ${name} in account.js`); return m[1]; };
+const URL_ = process.env.OTO_SUPABASE_URL || fromSrc('SUPABASE_URL');
+const KEY = process.env.OTO_SUPABASE_KEY || fromSrc('SUPABASE_KEY');
 const TABLES = ['oto_sync', 'oto_devices', 'oto_inbox'];
 const ANON_ONLY = process.argv.includes('--anonymous-only');
 const RUN = crypto.randomBytes(4).toString('hex'); // this run's test rows
