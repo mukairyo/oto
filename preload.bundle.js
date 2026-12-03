@@ -424,7 +424,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 const CHANNELS = new Set([
   'cmd', 'tab:open', 'search', 'blocked', 'download', 'download-tab', 'perm:ask', 'perm:cancel', 'screen:pick', 'screen:cancel', 'device:pick', 'device:update', 'device:cancel', 'danger', 'yt-wall', 'window-fullscreen', 'overlay-sampled',
-  'win-state', 'page-mouse', 'ext:create-tab', 'ext:select-tab', 'ext:remove-tab', 'ext:changed', 'ext:refused', 'glance', 'update', 'vpn', 'ctx:show', 'ctrl-hold', 'quick:open', 'account:status', 'drm:ready', 'save-failed', 'data-damaged', 'https-fallback',
+  'win-state', 'page-mouse', 'ext:create-tab', 'ext:select-tab', 'ext:remove-tab', 'ext:changed', 'ext:refused', 'glance', 'update', 'vpn', 'ctx:show', 'ctrl-hold', 'quick:open', 'account:status', 'drm:ready', 'save-failed', 'data-damaged', 'https-fallback', 'themes:changed',
 ]);
 
 contextBridge.exposeInMainWorld('oto', {
@@ -493,6 +493,8 @@ contextBridge.exposeInMainWorld('oto', {
   replyDevice: (id, deviceId) => ipcRenderer.send('device:reply', id, deviceId),
   rbxAds: () => ipcRenderer.invoke('rbx:ads'),
   rbxAdsInfo: () => ipcRenderer.invoke('rbx:adsInfo'),
+  themesList: () => ipcRenderer.invoke('themes:list'),
+  themesOpen: () => ipcRenderer.send('themes:open'),
   rbxAdsImport: () => ipcRenderer.invoke('rbx:adsImport'),
   rbxAdsClear: () => ipcRenderer.invoke('rbx:adsClear'),
   pwArm: (wcId, opts) => ipcRenderer.invoke('pw:arm', wcId, opts),

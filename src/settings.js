@@ -202,9 +202,63 @@ function applyCustomization() {
   let style = document.getElementById('otoMods');
   if (!style) { style = document.createElement('style'); style.id = 'otoMods'; document.head.append(style); }
   const mods = st.mods || {};
-  style.textContent = `${MODS.filter((m) => mods[m.id]).map((m) => m.css).join('\n')}\n/* your CSS */\n${safeUserCss(st.userCss)}`;
+  const on = st.themeFiles || {};
+  const files = THEME_FILES.list.filter((t) => on[t.file] && t.css).map((t) => `/* theme: ${t.file.replace(/\*\//g, '')} */\n${safeUserCss(t.css)}`).join('\n');
+  style.textContent = `${MODS.filter((m) => mods[m.id]).map((m) => m.css).join('\n')}\n${files}\n/* QuickCSS */\n${safeUserCss(st.userCss)}`;
   if ($('#empty') && !$('#empty').classList.contains('gone')) updateClock();
   updateOverlay();
+}
+
+// (1.9.22) Theme files from the themes folder (main/themes-folder.js), switched on one by one in Settings › Mods.
+// They go through safeUserCss() like QuickCSS; QuickCSS comes last, so it wins over themes.
+const THEME_FILES = { list: [], loaded: false };
+function loadThemeFiles() {
+  if (!window.oto || !oto.themesList) return Promise.resolve();
+  return oto.themesList().then((list) => {
+    THEME_FILES.list = Array.isArray(list) ? list : []; THEME_FILES.loaded = true;
+    if (typeof S !== 'undefined' && S && S.settings) { applyCustomization(); if (!$('#settings').hidden && settingsTab === 'mods') renderSettings(); }
+  }).catch(() => {});
+}
+if (window.oto && oto.on) oto.on('themes:changed', () => loadThemeFiles());
+
+// QuickCSS: a big editor over the window; what you type shows at once and is kept as you go.
+function openQuickCss() {
+  closeQuickCss();
+  const st = S.settings;
+  const before = st.userCss || '';
+  const ta = h('textarea', { class: 'code qc-code', spellcheck: 'false', autocomplete: 'off', placeholder: '/* Restyle Oto itself, e.g.\n.tab.active { background: var(--accent-soft); }\n#topstrip { height: 40px; } */' });
+  ta.value = before;
+  let timer = null;
+  const status = h('span', { class: 'qc-status' }, 'Changes show as you type');
+  const commit = () => { st.userCss = ta.value.slice(0, 200000); applyCustomization(); save(); status.textContent = 'Saved'; };
+  ta.addEventListener('input', () => { clearTimeout(timer); status.textContent = '…'; timer = setTimeout(commit, 250); });
+  ta.addEventListener('keydown', (e) => {
+    if (e.key === 'Tab' && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      e.preventDefault();
+      const a = ta.selectionStart, b = ta.selectionEnd;
+      ta.setRangeText('  ', a, b, 'end'); ta.dispatchEvent(new Event('input'));
+    } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeQuickCss(); }
+    else if (e.key === 's' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); clearTimeout(timer); commit(); }
+  });
+  const box = h('div', { id: 'quickCss', class: 'qc-wrap', role: 'dialog', 'aria-label': 'QuickCSS' },
+    h('div', { class: 'qc-panel' },
+      h('div', { class: 'qc-head' },
+        h('b', {}, 'QuickCSS'),
+        h('small', {}, 'Restyle Oto itself. Variables: --accent, --bg, --fg, --card. Elements: #sidebar, #topstrip, .tab, #empty, #settings .sheet.'),
+        h('span', { class: 'qc-sp' }),
+        status,
+        h('button', { class: 'btn', title: 'Put back what was there when you opened this', onclick: () => { clearTimeout(timer); ta.value = before; commit(); status.textContent = 'Put back'; } }, 'Undo changes'),
+        h('button', { class: 'btn primary', onclick: () => closeQuickCss() }, 'Done')),
+      ta));
+  box.addEventListener('mousedown', (e) => { if (e.target === box) closeQuickCss(); });
+  document.body.append(box);
+  closeQuickCss.flush = () => { if (timer) { clearTimeout(timer); commit(); } };
+  setTimeout(() => ta.focus(), 30);
+}
+function closeQuickCss() {
+  if (closeQuickCss.flush) { closeQuickCss.flush(); closeQuickCss.flush = null; }
+  const box = document.getElementById('quickCss');
+  if (box) { box.remove(); if (!$('#settings').hidden && settingsTab === 'mods') renderSettings(); }
 }
 
 // (1.9.21) Your own CSS restyles Oto's window, so it may not reach the network: CSS can load a picture from any
@@ -922,22 +976,37 @@ const PAGE_RENDER = {
   mods() {
     const st = S.settings;
     const mods = st.mods || {};
-    const css = h('textarea', { class: 'code', spellcheck: 'false', placeholder: '/* Restyle Oto itself, e.g.\n.tab.active { background: var(--accent-soft); }\n#topbar { height: 40px; } */' });
-    css.value = st.userCss || '';
+    const on = st.themeFiles || {};
+    if (!THEME_FILES.loaded) loadThemeFiles();
+    const qc = String(st.userCss || '');
+    const lines = qc.trim() ? qc.trim().split('\n').length : 0;
     return [
-      h('p', { class: 'set-lead' }, 'Mods change how Oto itself looks — like Zen Mods. Toggle the built-in ones, or write your own CSS below.'),
+      h('p', { class: 'set-lead' }, 'Mods change how Oto itself looks — like Zen Mods. Toggle the built-in ones, add your own theme files, or write CSS in QuickCSS.'),
       section('Built-in mods', h('div', { class: 'mod-grid' }, ...MODS.map((m) => h('div', { class: `mod${mods[m.id] ? ' on' : ''}` },
         h('span', { class: 'ph' }, h('b', {}, m.name), m.desc ? h('small', {}, m.desc) : null),
         h('button', {
           class: `switch${mods[m.id] ? ' on' : ''}`,
           onclick: () => { st.mods = { ...mods, [m.id]: !mods[m.id] }; applyCustomization(); save(); renderSettings(); },
         }))))),
-      section('Your CSS (userChrome)',
-        h('p', { class: 'set-note' }, 'Useful variables: --accent, --bg, --fg, --card, --radius, --gap, --tab-h, --sbw. Elements: #sidebar, #topbar, .tab, .ess, .url-pill, #content.'),
-        css,
-        h('div', { class: 'dialog-actions' },
-          h('button', { class: 'btn', onclick: () => { css.value = ''; st.userCss = ''; applyCustomization(); save(); } }, 'Clear'),
-          h('button', { class: 'btn primary', onclick: () => { st.userCss = css.value; applyCustomization(); save(); toast('Mods applied', { icon: 'sidebar', timeout: 1200 }); } }, 'Apply'))),
+      section('Themes',
+        h('p', { class: 'set-note' }, 'Theme files are .css files in Oto’s themes folder. Put one there (or make your own from the example), then switch it on here. Changes to a file show at once. Themes can’t load anything from the web.'),
+        h('div', { class: 'dialog-actions th-actions' },
+          h('button', { class: 'btn primary', onclick: () => oto.themesOpen && oto.themesOpen() }, 'Open themes folder'),
+          h('button', { class: 'btn', onclick: () => loadThemeFiles().then(() => toast('Themes reloaded', { icon: 'sidebar', timeout: 1200 })) }, 'Reload')),
+        THEME_FILES.list.length ? h('div', { class: 'mod-grid th-grid' }, ...THEME_FILES.list.map((t) => h('div', { class: `mod th-file${on[t.file] && !t.error ? ' on' : ''}`, title: t.file },
+          h('span', { class: 'ph' },
+            h('b', {}, t.name || t.file),
+            h('small', {}, t.error ? `Can’t use this file: ${t.error}` : [t.description, [t.author && `by ${t.author}`, t.version && `v${t.version}`].filter(Boolean).join(' · ')].filter(Boolean).join(' — ') || t.file)),
+          t.error ? null : h('button', {
+            class: `switch${on[t.file] ? ' on' : ''}`, 'aria-label': `Use ${t.name || t.file}`,
+            onclick: () => { st.themeFiles = { ...on, [t.file]: !on[t.file] }; applyCustomization(); save(); renderSettings(); },
+          })))) : h('div', { class: 'empty-note' }, THEME_FILES.loaded ? 'No theme files yet. Open the themes folder to add one.' : 'Looking in the themes folder…')),
+      section('QuickCSS',
+        h('p', { class: 'set-note' }, 'Your own CSS, on top of everything else. It shows as you type.'),
+        h('div', { class: 'dialog-actions th-actions' },
+          h('span', { class: 'qc-sum' }, lines ? `${lines} line${lines > 1 ? 's' : ''} of CSS` : 'Empty'),
+          h('button', { class: 'btn', disabled: !lines, onclick: () => { st.userCss = ''; applyCustomization(); save(); renderSettings(); } }, 'Clear'),
+          h('button', { class: 'btn primary', onclick: () => openQuickCss() }, 'Edit QuickCSS'))),
     ];
   },
 

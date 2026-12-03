@@ -1837,3 +1837,18 @@ body.skin-rt .setup-win button:hover { background: rgba(255,255,255,.08); }
   box-shadow: 0 10px 30px rgba(0,0,0,.45); }
 #fsNote b { font-weight: 700; }
 #fsNote kbd { font: 600 11px var(--rt-mono, monospace); padding: 2px 6px; border: 1px solid rgba(255,255,255,.3); border-radius: 5px; margin: 0 2px; }
+
+/* ================================================================== QuickCSS editor and theme files (1.9.22) */
+.qc-wrap { position: fixed; inset: 0; z-index: 2147483000; display: grid; place-items: center; background: rgba(0,0,0,.45); backdrop-filter: blur(4px); -webkit-app-region: no-drag; }
+.qc-panel { width: min(1000px, calc(100vw - 80px)); height: min(720px, calc(100vh - 80px)); display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 16px;
+  background: var(--bg, #141416); color: var(--fg); box-shadow: 0 30px 90px -10px rgba(0,0,0,.7), 0 0 0 1px var(--card-border, rgba(255,255,255,.1)); }
+.qc-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.qc-head b { font-size: 15px; }
+.qc-head small { color: var(--fg-3); font-size: 12px; max-width: 520px; }
+.qc-sp { flex: 1; }
+.qc-status { color: var(--fg-3); font-size: 12px; min-width: 70px; text-align: right; }
+.qc-panel textarea.qc-code { flex: 1; min-height: 0; resize: none; font-size: 13.5px; tab-size: 2; white-space: pre; overflow: auto; }
+#quickCss textarea.qc-code:is(*, #qc-a#qc-b#qc-c#qc-d) { font-family: "Cascadia Code", "JetBrains Mono", Consolas, ui-monospace, monospace !important; }
+.th-actions { justify-content: flex-start; align-items: center; gap: 8px; margin: 6px 0 8px; }
+.th-actions .qc-sum { color: var(--fg-3); font-size: 12.5px; margin-right: auto; }
+.th-file small { overflow-wrap: anywhere; }

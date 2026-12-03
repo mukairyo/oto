@@ -178,7 +178,7 @@ const DEFAULT_SETTINGS = {
     { key: 'r', name: 'Reddit', url: 'https://www.reddit.com/search/?q=%s' },
     { key: 'maps', name: 'Maps', url: 'https://www.openstreetmap.org/search?query=%s' },
   ],
-  keymap: {}, mods: {}, userCss: '',
+  keymap: {}, mods: {}, userCss: '', themeFiles: {},
   // layout & motion
   toolbarLayout: 'single', autohideTop: false, showBookmarks: true, animations: 'smooth',
   animCurve: [0.2, 0.8, 0.2, 1], animDuration: 280, // custom animation curve (cubic-bezier) and speed
@@ -2145,6 +2145,7 @@ function wire() {
     v.blocked += n;
     if (id === S.active[S.activeWs]) setShield(v);
   });
+  if (typeof loadThemeFiles === 'function') loadThemeFiles(); // (1.9.22) theme files from the themes folder
   oto.on('perm:ask', (p) => { permQueue.push(p); if (permQueue.length === 1) showNextPerm(); });
   // (1.9.21) see main/shield.js HTTPS upgrades: the failed https:// try of a page isn't shown as an error
   oto.on('https-fallback', (m) => {

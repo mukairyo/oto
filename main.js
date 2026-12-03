@@ -1345,6 +1345,11 @@ function setupIPC(ses) {
   SH.setupShieldIPC();
   VPN.setupIPC(ipcMain);
   FEEDBACK.setupIPC(ipcMain);
+  // (1.9.22) the themes folder: people's own theme files, switched on in Settings › Mods › Themes (main/themes-folder.js)
+  let themesDir = null;
+  const themesMod = () => { if (!themesDir) themesDir = require('./main/themes-folder.js').createThemesFolder({ dir: path.join(app.getPath('userData'), 'themes'), shell, onChange: () => send('themes:changed') }); return themesDir; };
+  ipcMain.handle('themes:list', () => { try { const m = themesMod(); m.watch(); return m.list(); } catch { return []; } });
+  ipcMain.on('themes:open', () => { try { themesMod().open(); } catch {} });
   // (1.9.0) Classic Roblox's old ads: random pictures from the Roblox Wiki's ad gallery (main/roblox-ads.js)
   let rbxAds = null;
   ipcMain.handle('rbx:ads', async () => {
