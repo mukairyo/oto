@@ -10,10 +10,18 @@ on:
   schedule:
     - cron: '17 6 * * 1'
   push:
+    # Not on main, v1 or test builds: the release's own backend job runs this same check there, and two runs at once
+    # share the two test accounts and trip over each other's rows (1.9.21: 77/78 when sky-view and main ran together).
+    branches-ignore: [main, v1, 'test-build/**']
     paths: ['scripts/rls-check.js', '.github/workflows/backend-check.yml', 'test/rls-check.test.js']
 
 permissions:
   contents: read
+
+# One run at a time: every run uses the same two test accounts.
+concurrency:
+  group: rls-test-accounts
+  cancel-in-progress: false
 
 jobs:
   rls:
