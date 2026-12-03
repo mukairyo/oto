@@ -1,0 +1,145 @@
+/* Oto — Afterglow (1.9.22). The same layout as the Oto look (it rides on body.skin-rt / body.space-home), at night
+   with neon in the air: near-black with fine grain, soft glows in violet, electric blue, lime and coral bleeding in
+   from the edges (glowBackground() in themes.js) and drifting slowly behind the start page, chunky rounded headings
+   (Unbounded, SIL Open Font License, src/fonts/OFL-Unbounded.txt) in a lilac gradient, Source Sans for everything
+   else, fully round pills, and a lilac-to-lime highlight. Oto's own design; everything is drawn in CSS. */
+
+@font-face { font-family: 'Oto Unbounded'; src: url('fonts/unbounded-latin-800-normal.woff2') format('woff2'); font-weight: 100 900; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Oto Sans'; src: url('fonts/source-sans-3-latin-400-normal.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Oto Sans'; src: url('fonts/source-sans-3-latin-600-normal.woff2') format('woff2'); font-weight: 500 600; font-display: swap; }
+@font-face { font-family: 'Oto Sans'; src: url('fonts/source-sans-3-latin-700-normal.woff2') format('woff2'); font-weight: 700 900; font-display: swap; }
+
+:root body.skin-rt.skin-glow {
+  --ag-display: 'Oto Unbounded', 'Segoe UI Black', 'Arial Black', sans-serif;
+  --ag-font: 'Oto Sans', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
+  --ag-violet: #7a63ff; --ag-blue: #3d6bff; --ag-lime: #c2ea4f; --ag-coral: #ff7f6e; --ag-lilac: #b4a8ff; --ag-lilac2: #ddd6ff;
+  --ag-title: linear-gradient(180deg, #e3ddff 0%, #b4a8ff 55%, #9286ff 100%);
+  --ag-pill: linear-gradient(100deg, #b4a8ff 0%, #d9ccff 34%, #e6f59a 70%, #c2ea4f 100%);
+  --ag-card: #17171b; --ag-card2: #1f1f25;
+  --rt-bg: #0e0e11; --rt-panel: #131317; --rt-raise: #1a1a1f;
+  --rt-line: rgba(255,255,255,.07); --rt-line2: rgba(255,255,255,.14);
+  --rt-fg: #f2f0fa; --rt-fg2: rgba(242,240,250,.7); --rt-fg3: rgba(242,240,250,.46);
+  --rt-cream: var(--ag-lilac); --rt-ink: #121016;
+  --rt-mono: var(--ag-font); --rt-serif: var(--ag-display);
+  --hover: rgba(255,255,255,.06); --press: rgba(255,255,255,.1);
+  --input: rgba(255,255,255,.05); --input-hover: rgba(255,255,255,.085);
+  --accent: var(--ag-lilac); --accent-soft: rgba(180,168,255,.16);
+  --panel-shadow: 0 30px 80px -10px rgba(0,0,0,.8), 0 0 0 1px var(--rt-line2), 0 0 60px -20px rgba(122,99,255,.35);
+  background-color: var(--rt-bg);
+}
+/* Source Sans everywhere, over the Oto look's mono; Unbounded for headings (the :is() with an id that never matches
+   only lifts this rule above the look's id-based font rules) */
+body.skin-glow, body.skin-glow :is(*, #ag-a#ag-b#ag-c):not(svg):not(path) { font-family: var(--ag-font) !important; }
+body.skin-glow :is(h1, h2, #greet, .set-title, .lib-title, .sl-title, #ag-a#ag-b#ag-c#ag-d) { font-family: var(--ag-display) !important; letter-spacing: -.01em; }
+body.skin-glow ::selection { background: var(--ag-lilac); color: #121016; }
+body.skin-glow ::-webkit-scrollbar-thumb { background: rgba(180,168,255,.22); border-radius: 8px; }
+
+/* ---------- the start page ---------- */
+body.skin-glow.space-home #empty { background: var(--bg-image) !important; background-size: var(--bg-size) !important; }
+body.skin-glow.space-home #shSky { display: none !important; }
+#glowSky { display: none; }
+body.skin-glow #glowSky { display: block; position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+body.skin-glow #glowSky i { position: absolute; border-radius: 50%; filter: blur(70px); opacity: .55; mix-blend-mode: screen; animation: agDrift 34s ease-in-out infinite; }
+body.skin-glow #glowSky .gs-violet { width: 46vw; height: 30vw; right: -10vw; top: -12vw; background: var(--ag-violet); opacity: .5; }
+body.skin-glow #glowSky .gs-blue { width: 30vw; height: 22vw; left: 30vw; top: -14vw; background: var(--ag-blue); opacity: .32; animation-duration: 42s; animation-delay: -9s; }
+body.skin-glow #glowSky .gs-lime { width: 34vw; height: 20vw; left: -12vw; bottom: -10vw; background: var(--ag-lime); opacity: .26; animation-duration: 38s; animation-delay: -17s; }
+body.skin-glow #glowSky .gs-coral { width: 24vw; height: 16vw; left: 22vw; bottom: -12vw; background: var(--ag-coral); opacity: .22; animation-duration: 46s; animation-delay: -4s; }
+body.skin-glow #glowSky .gs-violet2 { width: 22vw; height: 22vw; right: 6vw; bottom: -14vw; background: var(--ag-violet); opacity: .2; animation-duration: 50s; animation-delay: -25s; }
+@keyframes agDrift {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  33% { transform: translate(4vw, 2vw) scale(1.08); }
+  66% { transform: translate(-3vw, 3vw) scale(.94); }
+}
+@media (prefers-reduced-motion: reduce) { body.skin-glow #glowSky i { animation: none; } }
+body.reduce-motion.skin-glow #glowSky i { animation: none; }
+
+body.skin-glow.space-home #empty #greet {
+  font: 800 clamp(34px, 4.6vw, 62px)/1.08 var(--ag-display) !important; letter-spacing: -.02em !important;
+  background: var(--ag-title); -webkit-background-clip: text; background-clip: text; color: transparent !important;
+  text-shadow: none; filter: drop-shadow(0 0 28px rgba(140,120,255,.35));
+}
+body.skin-glow.space-home #empty #greet b { color: transparent !important; }
+body.skin-glow.space-home #empty :is(#shSub, .rt-sub, #rtSub) { color: var(--ag-lilac2) !important; opacity: .85; font-size: 16px !important; }
+body.skin-glow.space-home #empty #shCrumb, body.skin-glow.space-home #empty .rt-crumb, body.skin-glow.space-home #empty .rt-crumb * { color: var(--rt-fg3) !important; font-weight: 600 !important; letter-spacing: .2em !important; }
+body.skin-glow.space-home #empty #shCrumb .o { color: var(--ag-lime) !important; }
+body.skin-glow.space-home #empty #shCrumb :is(.d, .r) { background: linear-gradient(90deg, rgba(180,168,255,.2), rgba(194,234,79,.5)) !important; }
+
+/* the search box: a dark pill with a soft lilac ring */
+body.skin-glow.space-home #empty .empty-search {
+  border-radius: 999px !important; background: rgba(23,23,27,.82) !important; color: var(--rt-fg2) !important; padding: 0 10px 0 22px !important;
+  box-shadow: inset 0 0 0 1px rgba(180,168,255,.28), 0 0 0 5px rgba(122,99,255,.08), 0 18px 60px rgba(0,0,0,.55) !important;
+}
+body.skin-glow.space-home #empty .empty-search:hover, body.skin-glow.space-home #empty .empty-search:focus-visible {
+  box-shadow: inset 0 0 0 1px rgba(180,168,255,.6), 0 0 0 6px rgba(122,99,255,.14), 0 0 40px rgba(122,99,255,.3), 0 18px 60px rgba(0,0,0,.55) !important;
+}
+body.skin-glow.space-home #empty .empty-search .ic-slot svg { color: var(--ag-lilac) !important; }
+body.skin-glow.space-home #empty .empty-search kbd { background: var(--ag-card2) !important; color: var(--ag-lilac2) !important; border: 0 !important; border-radius: 999px !important; padding: 0 10px !important; }
+
+/* the cards: raised charcoal tiles that glow a little on hover */
+body.skin-glow.space-home #empty .v1-widgets .wg, body.skin-glow.space-home #empty .v1-jump .v1-jc {
+  background: linear-gradient(180deg, var(--ag-card2), var(--ag-card)) !important; border: 1px solid rgba(255,255,255,.06) !important;
+  border-radius: 16px !important; box-shadow: 0 14px 40px -18px rgba(0,0,0,.8) !important; transition: box-shadow .2s, transform .2s;
+}
+body.skin-glow.space-home #empty .v1-widgets .wg:hover, body.skin-glow.space-home #empty .v1-jump .v1-jc:hover {
+  box-shadow: 0 0 0 1px rgba(180,168,255,.32), 0 18px 50px -16px rgba(122,99,255,.45) !important; transform: translateY(-1px);
+}
+body.skin-glow.space-home #empty .v1-widgets .k, body.skin-glow.space-home #empty .v1-jump .sh-k { color: var(--ag-lilac) !important; font-weight: 700 !important; letter-spacing: .12em; }
+body.skin-glow.space-home #empty .v1-widgets .wg.card .bar { background: rgba(255,255,255,.08) !important; border-radius: 99px; height: 6px !important; }
+body.skin-glow.space-home #empty .v1-widgets .wg.card .bar i { background: var(--ag-pill) !important; border-radius: 99px; box-shadow: 0 0 10px rgba(194,234,79,.4); }
+body.skin-glow.space-home #empty .empty-hints kbd { background: var(--ag-card2) !important; border: 0 !important; border-radius: 8px !important; color: var(--ag-lilac2) !important; }
+
+/* ---------- the window chrome and sidebar ---------- */
+:root body.skin-glow #sidebar, :root body.skin-glow #topstrip, :root body.skin-glow #peekTop, :root body.skin-glow .lib-nav { background: rgba(14,14,17,.72) !important; backdrop-filter: blur(18px) saturate(1.3); }
+body.skin-glow #sidebar { box-shadow: inset -1px 0 0 rgba(255,255,255,.05) !important; }
+/* tabs: soft charcoal pills; the active one gets a lilac edge */
+body.skin-glow .tab.active, body.skin-glow.space-home .tab.active { background: var(--ag-card2) !important; border-radius: 12px !important; box-shadow: inset 0 0 0 1px rgba(180,168,255,.3), 0 0 22px -8px rgba(122,99,255,.6) !important; }
+body.skin-glow.space-home .tab.active .title { color: #fff !important; font-weight: 600 !important; }
+body.skin-glow .tab:not(.active):hover { background: rgba(255,255,255,.05) !important; border-radius: 12px !important; }
+body.skin-glow.space-home .ess { background: var(--ag-card) !important; border: 1px solid rgba(255,255,255,.06) !important; border-radius: 14px !important; }
+body.skin-glow.space-home .ess.active { background: var(--ag-card2) !important; box-shadow: inset 0 0 0 1px rgba(180,168,255,.45), 0 0 18px -6px rgba(122,99,255,.7) !important; }
+body.skin-glow #sidebar :is(.sb-url, .url, .omni, input), body.skin-glow #sidebar .ws-btn, body.skin-glow #sidebar .ws-title { background: rgba(255,255,255,.05) !important; border-color: transparent !important; border-radius: 999px !important; }
+body.skin-glow #rtFoot, body.skin-glow #rtFoot * { color: var(--rt-fg3) !important; }
+
+/* ---------- Settings and the Library ---------- */
+body.skin-glow.space-home #settings .sheet, body.skin-glow.space-home #library {
+  --bg: #121216; --card: var(--ag-card); --card-border: rgba(255,255,255,.06); --input: rgba(255,255,255,.05); --input-hover: rgba(255,255,255,.085);
+  --fg: #f2f0fa; --fg-2: rgba(242,240,250,.8); --fg-3: rgba(242,240,250,.55); --accent: var(--ag-lilac); --accent-soft: rgba(180,168,255,.16);
+  background: radial-gradient(60% 40% at 100% 0%, rgba(122,99,255,.18), transparent 70%), radial-gradient(40% 30% at 0% 100%, rgba(194,234,79,.07), transparent 70%), #121216 !important;
+}
+body.skin-glow.space-home #settings .sheet { border-radius: 22px !important; box-shadow: 0 0 0 1px rgba(255,255,255,.08), 0 40px 120px rgba(0,0,0,.7), 0 0 80px -30px rgba(122,99,255,.5) !important; }
+body.skin-glow.space-home #settings .set-nav { background: rgba(255,255,255,.02) !important; border-right: 1px solid rgba(255,255,255,.06) !important; }
+body.skin-glow.space-home #settings :is(.set-nav button, .set-nav a).on, body.skin-glow.space-home #settings .set-nav .on { background: var(--ag-pill) !important; color: #121016 !important; border-radius: 999px !important; font-weight: 700 !important; }
+body.skin-glow.space-home #settings :is(.set-nav button, .set-nav a).on *, body.skin-glow.space-home #settings .set-nav .on * { color: #121016 !important; }
+body.skin-glow.space-home #settings :is(.set-section, .set-card, .set-group), body.skin-glow.space-home #library :is(.sl-box, .sl-live, .sl-file) {
+  background: var(--ag-card) !important; border: 1px solid rgba(255,255,255,.06) !important; border-radius: 18px !important; box-shadow: none !important;
+}
+body.skin-glow.space-home #settings .v1-ssearch, body.skin-glow.space-home #library .lib-search-wrap { background: var(--ag-card2) !important; border-radius: 999px !important; box-shadow: inset 0 0 0 1px rgba(180,168,255,.2) !important; }
+body.skin-glow #settings .v1-ssearch :is(input, input:focus, input:hover, #ag-a#ag-b#ag-c) { background: transparent !important; box-shadow: none !important; }
+body.skin-glow.space-home #settings :is(h1, .set-title) { background: var(--ag-title); -webkit-background-clip: text; background-clip: text; color: transparent !important; }
+
+/* ---------- controls everywhere: round pills ---------- */
+body.skin-glow .seg { background: rgba(255,255,255,.05) !important; border: 0 !important; border-radius: 999px !important; }
+body.skin-glow .seg button { border-radius: 999px !important; }
+body.skin-glow .seg button.on, body.skin-glow.space-home #settings .seg button.on, body.skin-glow.space-home #library .seg button.on, body.skin-glow.space-home #library .chip.on {
+  background: var(--ag-pill) !important; color: #121016 !important; font-weight: 700 !important; box-shadow: 0 4px 16px -6px rgba(180,168,255,.6) !important;
+}
+body.skin-glow .chip { border-radius: 999px !important; }
+body.skin-glow .switch, body.skin-glow.space-home #settings .switch { background: rgba(255,255,255,.12) !important; box-shadow: none !important; }
+body.skin-glow .switch.on, body.skin-glow.space-home #settings .switch.on { background: var(--ag-lime) !important; box-shadow: 0 0 14px -2px rgba(194,234,79,.55) !important; }
+body.skin-glow .switch::after, body.skin-glow .switch.on::after, body.skin-glow.space-home #settings .switch.on::after { background: #fff !important; }
+body.skin-glow .switch.on::after, body.skin-glow.space-home #settings .switch.on::after { background: #121016 !important; }
+body.skin-glow .btn, body.skin-glow.space-home #settings .btn, body.skin-glow.space-home #library .btn { background: var(--ag-card2) !important; border: 0 !important; color: #f2f0fa !important; border-radius: 999px !important; }
+body.skin-glow .btn:hover { box-shadow: inset 0 0 0 1px rgba(180,168,255,.4) !important; }
+body.skin-glow .btn.primary, body.skin-glow.space-home #settings .btn.primary, body.skin-glow.space-home #library .btn.primary { background: #fff !important; color: #121016 !important; font-weight: 700 !important; }
+
+/* ---------- menus and pop-ups ---------- */
+body.skin-glow :is(.menu, .ctx, .v1-menu, .popover, .dropdown, .v1-scr .v1-box, .v1-pop) {
+  background: rgba(24,24,30,.94) !important; border: 1px solid rgba(255,255,255,.08) !important; border-radius: 16px !important; backdrop-filter: blur(18px);
+  box-shadow: 0 24px 70px -12px rgba(0,0,0,.8), 0 0 50px -20px rgba(122,99,255,.5) !important;
+}
+
+/* the picker card in Settings › Appearance › Theme */
+.sk-afterglow .sp-art { background: radial-gradient(60% 60% at 100% 0%, rgba(122,99,255,.85), transparent 70%), radial-gradient(50% 50% at 0% 100%, rgba(194,234,79,.55), transparent 70%), radial-gradient(40% 40% at 45% 110%, rgba(255,127,110,.5), transparent 70%), #0e0e11; box-shadow: inset 0 0 0 1px rgba(255,255,255,.1); }
+.sk-afterglow .sp-art i:nth-child(1) { background: rgba(14,14,17,.7); }
+.sk-afterglow .sp-art i:nth-child(2) { background: linear-gradient(100deg, #b4a8ff, #e6f59a 70%, #c2ea4f); border-radius: 99px !important; }
+.sk-afterglow .sp-art i:nth-child(3) { background: #1f1f25; border-radius: 8px !important; box-shadow: inset 0 0 0 1px rgba(180,168,255,.3); }

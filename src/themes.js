@@ -6,17 +6,25 @@
 // Avocado windows keep their own green look, which is built on the older theme.
 // Frutiger Aero (1.9.3): the same layout as Oto, dressed in the glossy, sky-blue, late-2000s look: glass panels,
 // green hills, bubbles, light ribbons and shiny aqua buttons. Everything is drawn in CSS; no images from anywhere.
-const SKINS = { ryokutunes: 'Oto', aero: 'Frutiger Aero' };
+// Afterglow (1.9.22): the same layout again, at night with neon in the air: near-black, soft drifting glows in violet,
+// electric blue, lime and coral, chunky rounded headings in a lilac gradient, and pill buttons. Oto's own design.
+const SKINS = { ryokutunes: 'Oto', aero: 'Frutiger Aero', afterglow: 'Afterglow' };
 const SKIN_AVOCADO = /[?&]avocado=1/.test(location.search);
-const skinOf = () => (SKIN_AVOCADO ? 'oto' : (typeof S !== 'undefined' && S && S.settings && S.settings.skin === 'aero') ? 'aero' : 'ryokutunes');
+const skinOf = () => {
+  if (SKIN_AVOCADO) return 'oto';
+  const k = typeof S !== 'undefined' && S && S.settings && S.settings.skin;
+  return (k === 'aero' || k === 'afterglow') ? k : 'ryokutunes';
+};
 const skinIsRt = () => skinOf() !== 'oto'; // Frutiger Aero is built on the Oto layout
 const skinIsAero = () => skinOf() === 'aero';
+const skinIsGlow = () => skinOf() === 'afterglow';
 
 const hexA = (hex, a) => { const [r, g, b] = hexToRgb(hex); return `rgba(${r},${g},${b},${a})`; };
 
 // Near-black window with a faint glow of the space's colour in the corner and fine grain.
 function rtBackground(theme) {
   if (skinIsAero()) return aeroBackground();
+  if (skinIsGlow()) return glowBackground();
   const c = theme.colors[0];
   const c2 = theme.colors[theme.colors.length - 1];
   const noise = noiseLayer(Math.max(theme.grain || 0, 0.3));
@@ -41,6 +49,28 @@ function aeroBackground() {
     ['linear-gradient(180deg, #0a56b0 0%, #1d84de 34%, #42aaee 60%, #74c6f6 80%, #b0e2ff 93%)', '100vw 100vh'],
   ];
   return { stops: ['#0b5fbf', '#bfe9ff'], bg: '#1d7fd6', image: layers.map((l) => l[0]).join(', '), size: layers.map((l) => l[1]).join(', '), accent: '#ffffff' };
+}
+
+// Afterglow's window: near-black with fine grain and four soft glows bleeding in from the edges.
+function glowBackground() {
+  const layers = [
+    [noiseLayer(0.34), '220px 220px'],
+    ['radial-gradient(46% 38% at 96% -4%, rgba(112,92,255,.30), rgba(112,92,255,.08) 52%, transparent 72%)', '100vw 100vh'],
+    ['radial-gradient(34% 30% at 64% 0%, rgba(60,110,255,.16), transparent 70%)', '100vw 100vh'],
+    ['radial-gradient(40% 34% at -6% 104%, rgba(184,224,74,.16), transparent 70%)', '100vw 100vh'],
+    ['radial-gradient(30% 26% at 30% 112%, rgba(255,122,107,.12), transparent 72%)', '100vw 100vh'],
+    ['linear-gradient(#0e0e11, #0e0e11)', '100vw 100vh'],
+  ];
+  return { stops: ['#0e0e11', '#0e0e11'], bg: '#0e0e11', image: layers.map((l) => l[0]).join(', '), size: layers.map((l) => l[1]).join(', '), accent: '#b4a8ff' };
+}
+
+// Afterglow: slow, blurred glows drifting behind the start page (still when motion is reduced)
+function ensureGlowSky() {
+  const host = document.getElementById('empty');
+  if (!host || document.getElementById('glowSky')) return;
+  const sky = h('div', { id: 'glowSky', 'aria-hidden': 'true' });
+  ['violet', 'blue', 'lime', 'coral', 'violet2'].forEach((c) => sky.append(h('i', { class: `gs-${c}` })));
+  host.prepend(sky);
 }
 
 // A barcode as an SVG data URL (deterministic, so it looks the same every launch).
@@ -85,5 +115,7 @@ function applySkin() {
   ensureSkinDecor();
   document.body.classList.toggle('skin-rt', skinIsRt());
   document.body.classList.toggle('skin-aero', skinIsAero());
+  document.body.classList.toggle('skin-glow', skinIsGlow());
   if (skinIsAero()) ensureAeroBubbles();
+  if (skinIsGlow()) ensureGlowSky();
 }
