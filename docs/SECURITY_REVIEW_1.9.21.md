@@ -27,6 +27,7 @@ and it doesn't show Oto is free of security problems.
 | No HTTPS upgrade | Plain `http://` links loaded in the clear (readable and changeable on the network) | HTTPS-first for main-frame GET navigations, per-site fallback to `http://` on TLS/connection errors for the session; local, home-network, `.onion` and non-default ports skipped |
 | Right-click / app-window links opened as tabs without scheme checks | A page's `file:`, `data:` or `chrome:` link opened as a tab via the context menu or an Oto App window (browser-initiated, so past the navigation guards) | `pageLinkOk()` for menu actions; app windows pass on `http(s)` only |
 | Test-only environment switches live in production | `OTO_SUPABASE_URL`, `OTO_TOR_*`, `OTO_FEEDBACK_URL`, `OTO_UBOL_TESTS` honoured by the installed app | `main/dev-env.js`: ignored when `app.isPackaged` |
+| Unlimited automatic downloads | A page could drop any number of files into Downloads without interaction | More than 3 in 10 s per site: paused and asked (`automaticDownloads`), answer saved |
 | Account secrets under Linux `basic_text` | Sync key and tokens written with a fixed, public key | Real lock required (`main/keyring.js`), otherwise memory only; weak copies moved off disk |
 
 ## Still open

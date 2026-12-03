@@ -99,4 +99,15 @@ module.exports = async (t) => {
   const cx = { file: await ctxOpen('file:///etc/passwd'), data: await ctxOpen('data:text/html,<h1>fake</h1>'), chrome: await ctxOpen('chrome://settings'), web: await ctxOpen('http://fine.site/?ctx=1') };
   await t.js('(closeMenu && closeMenu(), 1)').catch(() => {});
   t.check('right-click "Open link in new tab" refuses local files, data: and browser pages from a web page, and opens web links', cx.file.added === 0 && cx.data.added === 0 && cx.chrome.added === 0 && cx.web.added === 1, JSON.stringify(cx));
+
+  // 11. a burst of downloads waits for you ("wants to download multiple files"); Block stops them for the site
+  await t.open('http://fine.site/', 1200);
+  await t.js(`(V.get(activeTab().id).wv.executeJavaScript("for (let i = 0; i < 6; i++) { const a = document.createElement('a'); a.href = '/report.pdf?n=' + i; a.download = 'r' + i + '.pdf'; document.body.append(a); a.click(); } 1", true).catch(() => {}), 1)`);
+  const burst = await q(4000);
+  if (burst) await t.js('(answerPerm(false), 1)');
+  await t.sleep(800);
+  const dsaved = JSON.parse(await t.js('oto.listPermissions().then((l) => JSON.stringify(l))'));
+  await t.js("oto.setPermission('http://fine.site|automaticDownloads', null)");
+  await clearQ();
+  t.check('a burst of downloads from a page asks first ("download multiple files"), and Block is remembered', burst && burst.permission === 'automaticDownloads' && dsaved['http://fine.site|automaticDownloads'] === false, JSON.stringify({ burst, saved: dsaved['http://fine.site|automaticDownloads'] }));
 };

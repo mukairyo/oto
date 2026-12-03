@@ -777,6 +777,19 @@ function externalScheme(u) { const m = /^([a-z][a-z0-9+.-]{0,40}):/i.exec(String
 const BAD_APP_LINKS = new Set(['file', 'smb', 'nfs', 'ftp', 'sftp', 'webdav', 'dav', 'ms-msdt', 'search-ms', 'search', 'ms-search', 'ms-officecmd', 'ms-cxh', 'ms-cxh-full',
   'ms-appinstaller', 'ms-installer', 'shell', 'vbscript', 'javascript', 'jscript', 'data', 'blob', 'res', 'hcp', 'its', 'ms-its', 'mk', 'mhtml', 'cdl', 'jar', 'ms-wcrv',
   'ms-gamebarservices', 'microsoft-edge', 'ie.http', 'ie.https', 'chrome', 'chrome-extension', 'devtools', 'ldap', 'telnet', 'rlogin', 'tn3270', 'gopher', 'ms-help', 'help']);
+const dlBurst = new Map(); // origin -> times of its recent downloads
+// (1.9.21) a question from Oto itself (not from Chromium's permission system), answered from the same bar and saved the
+// same way: "<site> wants to download multiple files"
+function askPermission(wc, origin, permission, done) {
+  const saved = permDecide(origin, permission);
+  if (saved !== undefined) return done(saved);
+  if (!win || win.isDestroyed()) return done(false);
+  const id = ++permSeq;
+  const timer = setTimeout(() => { if (pendingPerms.delete(id)) { done(false); send('perm:cancel', id); } }, 90000);
+  const gone = () => { try { return !!wc && wc.isDestroyed(); } catch { return true; } };
+  pendingPerms.set(id, { callback: done, keys: [`${origin}|${permission}`], timer, gone, off: () => {} });
+  send('perm:ask', { id, origin, permission, mediaTypes: [], externalURL: '', wcId: wc && !wc.isDestroyed() ? wc.id : 0 });
+}
 function permDecide(origin, perm) {
   const k = `${origin}|${perm}`;
   if (k in perms) return perms[k];
@@ -963,6 +976,19 @@ function setupSession(part = PARTITION) {
       if (bad) { item.cancel(); closeBlank(true); send('download', { id, name, url, path: '', total: 0, received: 0, startedAt: Date.now(), state: 'cancelled', reason: 'danger', kind: bad }); return; }
     } catch {}
     const base = () => ({ id, name: item.getSavePath() ? path.basename(item.getSavePath()) : name, url, path: item.getSavePath() || '', total: item.getTotalBytes(), received: item.getReceivedBytes(), startedAt: Math.round(item.getStartTime() * 1000) || Date.now() });
+    // (1.9.21) Many files at once: a site may start a few downloads, but a burst (more than 3 within 10 seconds) waits
+    // for you, as in Chrome ("wants to download multiple files"). Your answer is remembered for the site.
+    try {
+      const origin = originOf(wc && !wc.isDestroyed() ? wc.getURL() : url);
+      const now = Date.now(), list = (dlBurst.get(origin) || []).filter((t) => now - t < 10000);
+      list.push(now); dlBurst.set(origin, list);
+      const saved = permDecide(origin, 'automaticDownloads');
+      if (saved === false && list.length > 1) { item.cancel(); closeBlank(true); return; }
+      if (list.length > 3 && saved !== true) {
+        item.pause();
+        askPermission(wc, origin, 'automaticDownloads', (ok) => { try { if (ok) item.resume(); else item.cancel(); } catch {} });
+      }
+    } catch {}
     if (!prefs.downloadsAsk) {
       // Checked name, always inside your downloads folder, never overwriting an existing file (main/download-name.js)
       try { item.setSavePath(require('./main/download-name.js').downloadPath(dlFolder(), name)); } catch { item.cancel(); return; }

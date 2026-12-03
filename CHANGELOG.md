@@ -31,6 +31,7 @@ What's new and what got fixed in each version of Oto. Oto updates itself — you
 - **Right-click links follow the same rules:** "Open link in new tab" (and background tab, Glance and "Open image in new tab") on a page's link to a local file, a `data:` page or a browser page does nothing, just as clicking it wouldn't. App windows (Oto Apps) only pass web addresses on to your tabs too.
 - **An outside check of the project:** the OpenSSF Scorecard now checks Oto's repository every week and on each release (how dependencies are pinned, workflow permissions, release signing and more) and publishes a public score. It's one independent signal, not a code audit.
 - **Test switches are off in the installed app:** settings meant for Oto's tests (a stand-in Tor, a different account server, a local feedback server) are ignored by an installed Oto, so nothing slipped into your system's environment can redirect your account sign-in or make Oto run a different "Tor".
+- **Download bursts ask first:** a site that starts more than 3 downloads within 10 seconds has to ask ("wants to download multiple files"), as in Chrome, so a page can't fill your Downloads folder by itself. Your answer is remembered for the site.
 - **Linux without a keyring:** your Oto account's sync key and sign-in tokens are no longer written to disk under Linux's fixed-key fallback "lock" (any program could read them). Without GNOME Keyring or KWallet running they stay in memory for the session, like your saved passwords already did.
 
 ## 1.9.20 — Round window buttons

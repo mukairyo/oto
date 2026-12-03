@@ -1610,6 +1610,7 @@ const PERM_TEXT = {
   fileSystem: 'edit files on your computer',
   'speaker-selection': 'choose audio outputs',
   'window-management': 'see your screens and place windows on them',
+  automaticDownloads: 'download multiple files',
 };
 function permLabel(p) {
   if (p.permission === 'media') {
