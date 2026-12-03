@@ -238,6 +238,9 @@ const GLANCE_HELPER = `(() => {
 let glance = null;
 function openGlance(url) {
   if (!url) return;
+  // (1.9.21) only web addresses: a page asks for a Glance by logging a message, so without this a page could open a
+  // local file, view-source: or a data: page in a Glance (a way around "websites can't open local files")
+  try { if (!/^https?:$/.test(new URL(url).protocol)) return; } catch { return; }
   closeGlance(true);
   const host = $('#content');
   const wvEl = document.createElement('webview');
@@ -264,7 +267,7 @@ function openGlance(url) {
   wvEl.addEventListener('console-message', (e) => {
     const m = e.message || '';
     if (m === '__oto_glance_close__') closeGlance();
-    else if (m.startsWith('__oto_glance__')) { const u = m.slice(14); if (glance) { glance.url = u; wvEl.loadURL(u); } }
+    else if (m.startsWith('__oto_glance__')) { const u = m.slice(14); let ok = false; try { ok = /^https?:$/.test(new URL(u).protocol); } catch {} if (glance && ok) { glance.url = u; wvEl.loadURL(u); } }
   });
   wvEl.addEventListener('did-navigate', (e) => { if (glance) { glance.url = e.url; title.textContent = prettyUrl(e.url); } });
   wvEl.addEventListener('did-navigate-in-page', (e) => { if (glance && e.isMainFrame) glance.url = e.url; });

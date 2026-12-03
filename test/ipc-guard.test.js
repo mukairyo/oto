@@ -149,3 +149,18 @@ test('listeners added with addListener / prependListener are guarded too (1.7.13
   assert.strictEqual(ran, 0);
   const ok = ev('window', UI); ipc.emit('pw:list', ok); assert.strictEqual(ok.returnValue, 'secret');
 });
+
+test('(1.9.21) the open channels pages and extensions use still refuse huge or deeply nested messages', () => {
+  const { ipc, count } = setup();
+  const silence = console.warn; console.warn = () => {};
+  try {
+    const page = ev('webview', 'https://evil.example/');
+    const before = count();
+    const big = { ...page }; ipc.emit('oto:page', big, 'x'.repeat(3 * 1024 * 1024)); assert.strictEqual(big.returnValue, null);
+    let deep = {}; for (let i = 0; i < 200; i++) deep = { d: deep };
+    assert.throws(() => ipc.invoke('crx-msg', page, deep), /Not allowed/);
+    assert.strictEqual(count(), before, 'the handlers never ran');
+    const ok = { ...page }; ipc.emit('oto:page', ok, 'https://evil.example'); assert.deepStrictEqual(ok.returnValue, { fp: 1 });
+    assert.strictEqual(ipc.invoke('crx-msg', page, { a: 1 }), 'ext');
+  } finally { console.warn = silence; }
+});

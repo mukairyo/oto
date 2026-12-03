@@ -569,7 +569,7 @@ function bindView(tab, v) {
   el.addEventListener('media-started-playing', () => { v.audible = true; v.audibleAt = Date.now(); render(); });
   el.addEventListener('media-paused', () => { v.audible = false; v.audibleAt = Date.now(); render(); });
   el.addEventListener('focus', () => { if (S.settings.stayOpen) closeSlidingSidebar(); });
-  el.addEventListener('enter-html-full-screen', () => document.body.classList.add('fs'));
+  el.addEventListener('enter-html-full-screen', () => { document.body.classList.add('fs'); fsNotice(tab); });
   el.addEventListener('leave-html-full-screen', () => document.body.classList.remove('fs'));
   el.addEventListener('close', () => closeTab(tab.id));
 }
@@ -1607,6 +1607,7 @@ const PERM_TEXT = {
   hid: 'use HID devices', serial: 'use serial ports', usb: 'use USB devices',
   fileSystem: 'edit files on your computer',
   'speaker-selection': 'choose audio outputs',
+  'window-management': 'see your screens and place windows on them',
 };
 function permLabel(p) {
   if (p.permission === 'media') {
@@ -1617,6 +1618,17 @@ function permLabel(p) {
   }
   if (p.permission === 'openExternal') return `open ${p.externalURL ? `“${p.externalURL.split(':')[0]}” links in another app` : 'another app'}`;
   return PERM_TEXT[p.permission] || `use “${p.permission}”`;
+}
+// (1.9.21) A page that goes full screen covers all of Oto, so it could draw a fake address bar or a fake sign-in
+// window. For a few seconds Oto names the real site and how to leave, above the page (the top layer, which nothing in
+// the page can cover), as Chrome does.
+function fsNotice(tab) {
+  let n = document.getElementById('fsNote');
+  if (!n) { n = h('div', { id: 'fsNote', popover: 'manual', role: 'status' }); document.body.append(n); }
+  const host = hostOf((tab && tab.url) || '') || 'This page';
+  n.replaceChildren(h('b', {}, host), ' is full screen', h('span', {}, ' · Press '), h('kbd', {}, 'Esc'), h('span', {}, ' to exit'));
+  try { if (n.matches(':popover-open')) n.hidePopover(); n.showPopover(); } catch {}
+  clearTimeout(fsNotice.t); fsNotice.t = setTimeout(() => { try { n.hidePopover(); } catch {} }, 4000);
 }
 function showNextPerm() {
   const p = permQueue[0];

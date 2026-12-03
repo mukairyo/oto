@@ -79,7 +79,7 @@ module.exports = function guardIPC(ipcMain, appDir) {
       const n = sharedCount.get(channel) || 0;
       if (n > 0) origRemove(channel); // newest wins (all of them call the same blocker)
       sharedCount.set(channel, n + 1);
-      return orig.call(ipcMain, channel, fn);
+      return orig.call(ipcMain, channel, (e, ...args) => { if (tooBig(channel, args)) { refuse(channel, e); throw new Error('Not allowed'); } return fn(e, ...args); }); // (1.9.21) size limit too
     }
     // The Web Store library's channels (chromeWebstore.*, and the chrome.* ones it adds for the store page) only
     // answer the Chrome Web Store itself. The library checks this with "starts with", which a look-alike address such
@@ -91,7 +91,16 @@ module.exports = function guardIPC(ipcMain, appDir) {
         : (e, ...args) => { if (!fromStore(e)) { refuse(channel, e); e.returnValue = null; return; } return fn(e, ...args); };
       return orig.call(ipcMain, channel, guardedStore);
     }
-    if (OPEN.test(channel) || typeof fn !== 'function') return orig.call(ipcMain, channel, fn);
+    if (typeof fn !== 'function') return orig.call(ipcMain, channel, fn);
+    // (1.9.21) the open channels (pages, extensions, the blocker) get the same size and depth limit as Oto's own: they
+    // answer web content, so a page whose renderer was taken over mustn't be able to choke the main process with one
+    // huge or endlessly nested message
+    if (OPEN.test(channel)) {
+      const sized = kind === 'handle'
+        ? (e, ...args) => { if (tooBig(channel, args)) { refuse(channel, e); throw new Error('Not allowed'); } return fn(e, ...args); }
+        : (e, ...args) => { if (tooBig(channel, args)) { refuse(channel, e); e.returnValue = null; return; } return fn(e, ...args); };
+      return orig.call(ipcMain, channel, sized);
+    }
     // sender -> size -> shape (main/ipc-schema.js: per-channel argument rules + no prototype keys)
     const ok = (e, args) => trusted(e) && !tooBig(channel, args) && !checkArgs(channel, args);
     const guarded = kind === 'handle'

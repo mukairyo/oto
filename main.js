@@ -307,6 +307,9 @@ function guardWebContent(contents, tab) {
   contents.on('will-frame-navigate', (e) => blockLocal(e, e && e.url));
   contents.setWindowOpenHandler(({ url, disposition }) => {
     if (!mayOpen(url)) return { action: 'deny' };
+    // (1.9.21) a page can't open a data: or javascript: address as a new tab or window. Opened by Oto as a tab, a data:
+    // page got past Chromium's own rule against web pages navigating to data: (a classic fake sign-in page trick).
+    if (/^\s*(data|javascript):/i.test(String(url))) return { action: 'deny' };
     if (disposition === 'new-window') {
       // Real popups (sign-in windows, etc.) keep window.opener working.
       return {
@@ -672,7 +675,9 @@ function fpSeed(topUrl, frameUrl) {
 
 // ---------------------------------------------------------------- permissions
 // mediaKeySystem = protected content (Widevine) for Spotify, Netflix, Disney+ … — Chrome allows it by default too.
-const ALWAYS = new Set(['fullscreen', 'clipboard-sanitized-write', 'window-management', 'mediaKeySystem']);
+// (1.9.21) window-management (seeing all your screens and placing windows on them) is asked now, as in Chrome: it
+// also tells a site a lot about your setup
+const ALWAYS = new Set(['fullscreen', 'clipboard-sanitized-write', 'mediaKeySystem']);
 let perms = {};
 let permSeq = 0;
 const pendingPerms = new Map();

@@ -62,4 +62,29 @@ module.exports = async (t) => {
   await go(fb); await t.sleep(900); fileRes.file = (await url()) === fb ? 'opened' : await url();
   t.check("a saved web page opened from disk can open other local files but not Chromium's own pages", fileRes.chrome === 'stayed' && fileRes['view-source'] === 'stayed' && fileRes.devtools === 'stayed' && fileRes.file === 'opened', JSON.stringify(fileRes));
   try { fs.rmSync(dir, { recursive: true, force: true }); } catch {}
+
+  // 6. a page's console messages that ask Oto for things: a Glance only ever opens a web address (never a local file,
+  // view-source: or a data: page), and the page-triggered screenshot needs the tab in front
+  await t.open('http://fine.site/', 1200);
+  await t.js("(S.settings.glanceMode = 'alt', applyGlanceMode(), 1)"); await t.sleep(300);
+  const glanceFor = async (u) => { await t.js('(closeGlance(true), 1)'); await t.page(`console.log(${JSON.stringify('__oto_glance__' + u)}); 1`); await t.sleep(700); return t.js('glance ? glance.url : null'); };
+  const gl = { file: await glanceFor('file:///etc/passwd'), data: await glanceFor('data:text/html,<h1>fake sign-in</h1>'), vs: await glanceFor('view-source:http://fine.site/'), web: await glanceFor('http://fine.site/?g=1') };
+  await t.js("(closeGlance(true), S.settings.glanceMode = 'off', applyGlanceMode(), 1)");
+  t.check('a page can only ask for a Glance of a web address (no local files, data: or view-source: pages)', gl.file === null && gl.data === null && gl.vs === null && /^http:\/\/fine\.site\/\?g=1/.test(gl.web || ''), JSON.stringify(gl));
+
+  // 7. a page can't open a data: page (a classic fake sign-in trick) or javascript: as a new tab, by window.open or a link
+  const tb = await t.js('S.tabs.length');
+  await t.js(`(V.get(activeTab().id).wv.executeJavaScript("window.open('data:text/html,<h1>fake sign-in</h1>'); window.open('javascript:alert(1)'); const a = document.createElement('a'); a.href = 'data:text/html,<h1>x</h1>'; a.target = '_blank'; document.body.append(a); a.click(); 1", true).catch(() => {}), 1)`); await t.sleep(1500);
+  const tabUrls = JSON.parse(await t.js('JSON.stringify(S.tabs.map((x) => x.url))'));
+  t.check("a page can't open data: or javascript: pages as new tabs", !tabUrls.some((u) => /^(data|javascript):/i.test(u)) && (await t.js('S.tabs.length')) <= tb + 1, JSON.stringify(tabUrls));
+
+  // 8. a page going full screen can't hide which site it is: Oto names it, above the page, and Esc leaves
+  await t.open('http://fine.site/', 1200);
+  const { webContents } = require('electron');
+  const pwc = webContents.fromId(await t.js('V.get(activeTab().id).wv.getWebContentsId()'));
+  await pwc.executeJavaScript('document.documentElement.requestFullscreen().then(() => 1, (e) => String(e))', true); await t.sleep(700);
+  const note = JSON.parse(await t.js("JSON.stringify((() => { const n = document.getElementById('fsNote'); return n ? { open: n.matches(':popover-open'), text: n.textContent } : null; })())"));
+  pwc.focus(); pwc.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' }); pwc.sendInputEvent({ type: 'keyUp', keyCode: 'Escape' }); await t.sleep(700);
+  const left = !(await pwc.executeJavaScript('!!document.fullscreenElement'));
+  t.check('a full-screen page shows the real site and "Press Esc to exit" on top, and Esc leaves', note && note.open && /fine\.site is full screen/.test(note.text) && /Esc/.test(note.text) && left, JSON.stringify({ note, left }));
 };

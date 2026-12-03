@@ -19,6 +19,13 @@ What's new and what got fixed in each version of Oto. Oto updates itself — you
 - **Saved web pages stay in their lane:** an HTML file opened from your PC can open other local files, but not Chromium's own pages (`chrome://`, `devtools://`, `view-source:`).
 - **Tighter checks:** Oto now uses each page frame's real origin rather than what the page says it is, and checks every value the YouTube page hands back to Oto's window glow.
 - **Build tools updated:** a build-time library flagged as critical (cross-spawn) is updated. It is only used to build Oto, not inside the app.
+- **Electron's security switches are on:** the installed Oto can no longer be started as a plain Node.js program, ignores `NODE_OPTIONS` and debugger switches, checks its own app files for changes before starting (Windows), only loads its code from its packed app file, and encrypts its cookie store on disk. Every Windows build now checks these are set and that Oto still starts.
+- **Glance only opens web pages:** a page could ask for a Glance of a file on your PC, a `view-source:` page or a `data:` page (a common fake sign-in trick). Now only web addresses open.
+- **No more `data:` tabs from pages:** a page could open a `data:` page as a new tab, getting past Chromium's own rule against that. Now refused, like `javascript:`.
+- **Full screen shows the real site:** when a page goes full screen, Oto shows "*site* is full screen · Press Esc to exit" on top for a few seconds, so a page can't pretend to be Oto, Windows or a sign-in window.
+- **Seeing all your screens is asked first:** sites must ask before they can list your screens and place windows on them (as in Chrome).
+- **Page-triggered screenshots are limited:** Oto's video screenshot (asked for by a message from the page) only works for the tab you're looking at, at most every 2 seconds.
+- **Size limits on every message channel:** the channels web pages and extensions use now have the same size and depth limits as Oto's own.
 
 ## 1.9.20 — Round window buttons
 

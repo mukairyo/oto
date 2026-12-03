@@ -16,6 +16,13 @@ and it doesn't show Oto is free of security problems.
 | `oto:page` used the origin the page claimed | A taken-over renderer could ask for another site's settings | Uses Electron's `senderFrame.origin` |
 | Window glow didn't check every field from the page | Malformed values from a YouTube page | All fields checked |
 | cross-spawn (critical, build-time only) | Build tool | Updated via `npm audit fix` (no `--force`) |
+| Electron fuses unset | `ELECTRON_RUN_AS_NODE`, `NODE_OPTIONS`, `--inspect` could turn the installed app into a Node runner; app files not integrity-checked; cookies unencrypted | `electronFuses` in the build; CI reads them back from `Oto.exe` and starts it |
+| Glance opened any scheme a page asked for | A page's console message opened `file:`, `view-source:` or `data:` in a Glance (bypassing the local-file rule) | Glance: `http(s)` only |
+| `data:` tabs from `window.open` / links | Oto opened them as tabs, bypassing Chromium's top-level `data:` block (phishing) | Window-open handler refuses `data:` and `javascript:` |
+| No full-screen notice | A full-screen page could fake Oto's UI or a sign-in window | Top-layer notice with the real site and "Press Esc to exit" |
+| `window-management` always granted | Screen layout exposed, windows placed on other screens | Asked like other permissions |
+| Page-triggered video screenshot | Any page could copy an image of itself to the clipboard at will | Front tab, focused window, rate-limited, size-checked |
+| Open IPC channels had no size limit | A taken-over renderer could flood the main process | Size and depth limits on `oto:page`, `crx-*`, `@ghostery/*` too |
 
 ## Still open
 

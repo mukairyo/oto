@@ -392,7 +392,11 @@ function v1PageHooks() {
     el.addEventListener('console-message', (e) => {
       const m = e.message || '';
       if (m.startsWith('__oto_cookie__')) { bumpStat('cookies'); }
-      if (m.startsWith('__oto_vshot__')) { try { v1ShotRect(v, JSON.parse(m.slice(13))); } catch {} }
+      // (1.9.21) any page can log this message, so: only the tab you're looking at, while Oto's window has focus, at most
+      // every 2 s, and only a box inside the page (it copies a picture of the page to your clipboard)
+      if (m.startsWith('__oto_vshot__') && S.active[S.activeWs] === tab.id && document.hasFocus() && Date.now() - (v.vshotAt || 0) > 2000) {
+        try { const r = JSON.parse(m.slice(13)); if ([r.x, r.y, r.w, r.h].every((n) => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n < 20000) && r.w >= 8 && r.h >= 8) { v.vshotAt = Date.now(); v1ShotRect(v, r); } } catch {}
+      }
     });
   };
 }

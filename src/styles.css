@@ -1830,3 +1830,10 @@ body.skin-rt .setup-foot { border-top: 1px solid var(--rt-line); padding: 16px c
 body.skin-rt .setup-skip { font: 500 10px/1 var(--rt-mono); letter-spacing: .2em; text-transform: uppercase; color: var(--rt-fg3); border-radius: 4px; padding: 8px 10px; margin-left: -10px; }
 body.skin-rt .setup-nav .btn { height: 38px; padding: 0 22px; font-weight: 600; }
 body.skin-rt .setup-win button:hover { background: rgba(255,255,255,.08); }
+
+/* (1.9.21) "<site> is full screen · Press Esc to exit", shown for a few seconds above a full-screen page */
+#fsNote { position: fixed; inset: 18px auto auto 50%; transform: translateX(-50%); margin: 0; border: 1px solid rgba(255,255,255,.18); border-radius: 10px;
+  padding: 9px 16px; background: rgba(16,16,18,.92); color: #f2efe8; font: 500 13px/1.2 var(--font, system-ui), sans-serif; pointer-events: none;
+  box-shadow: 0 10px 30px rgba(0,0,0,.45); }
+#fsNote b { font-weight: 700; }
+#fsNote kbd { font: 600 11px var(--rt-mono, monospace); padding: 2px 6px; border: 1px solid rgba(255,255,255,.3); border-radius: 5px; margin: 0 2px; }
