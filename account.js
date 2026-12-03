@@ -10,8 +10,10 @@ const crypto = require('crypto');
 
 // Public project settings — safe to ship (row level security means people only reach their own row).
 // The service_role key must never be put here.
-const SUPABASE_URL = process.env.OTO_SUPABASE_URL || 'https://lshiexrntuvueizntvky.supabase.co';
-const SUPABASE_KEY = process.env.OTO_SUPABASE_KEY || 'sb_publishable__7WNQA_K0zOmZfFDaSnhNw_4Kebnwtd';
+// (1.9.21) the account server can only be swapped when running from source (tests); an installed Oto always uses its own
+const { devEnv } = require('./main/dev-env.js');
+const SUPABASE_URL = devEnv('OTO_SUPABASE_URL') || 'https://lshiexrntuvueizntvky.supabase.co';
+const SUPABASE_KEY = devEnv('OTO_SUPABASE_KEY') || 'sb_publishable__7WNQA_K0zOmZfFDaSnhNw_4Kebnwtd';
 
 // (1.8.1) the feedback sender (main/feedback.js) talks to the same Supabase project
 module.exports = setupAccount;

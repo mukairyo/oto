@@ -23,7 +23,8 @@ const RULESETS = {
 };
 const ALL_IDS = [...new Set([...RULESETS.strict, 'ubol-tests'])];
 // uBOL's test rules (they only act on localhost and uBOL's own test page) are used by Oto's tests only.
-const idsFor = (level) => [...(RULESETS[level] || RULESETS.balanced), ...(process.env.OTO_UBOL_TESTS === '1' ? ['ubol-tests'] : [])];
+const { devEnv } = require('./dev-env.js');
+const idsFor = (level) => [...(RULESETS[level] || RULESETS.balanced), ...(devEnv('OTO_UBOL_TESTS') === '1' ? ['ubol-tests'] : [])];
 
 // The files of one complete set, relative to uBOL's chromium/ folder.
 function filesOf(details) {
@@ -133,7 +134,7 @@ module.exports = function createUbol({ appDir, userFile }) {
   function preloadFile(level) {
     const { version } = current();
     if (!/^\d{4}\.\d{1,4}\.\d{1,4}$/.test(version) || !RULESETS[level]) throw new Error('uBOL: unexpected version or level');
-    const tests = process.env.OTO_UBOL_TESTS === '1' ? '-t' : '';
+    const tests = devEnv('OTO_UBOL_TESTS') === '1' ? '-t' : '';
     const file = userFile(`ubol-preload-${version}-${level}${tests}.js`);
     // (made from Oto's own copy of uBOL every time and compared with the file: a file that was changed, or isn't a
     // plain file, is replaced, never run as it is)

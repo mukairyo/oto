@@ -80,9 +80,11 @@ function createVpn({ userFile, readJSON, writeJSON, send, sessions, appDir, reso
   // Where Tor is: shipped with Oto (resources/tor), or vendor-tor/ when running from source, or OTO_TOR_PATH (tests).
   function torFiles() {
     // (tests only: a stand-in Tor, ahead of a real one a developer may have in vendor-tor/)
-    if (process.env.OTO_TOR_FAKE && fs.existsSync(process.env.OTO_TOR_FAKE)) return { bin: process.env.OTO_TOR_FAKE, fake: process.env.OTO_TOR_FAKE, geoip: '', geoip6: '' };
+    const { devEnv } = require('./dev-env.js'); // (1.9.21) installed Oto ignores these test switches
+    const FAKE = devEnv('OTO_TOR_FAKE'), TDIR = devEnv('OTO_TOR_DIR'), TPATH = devEnv('OTO_TOR_PATH');
+    if (FAKE && fs.existsSync(FAKE)) return { bin: FAKE, fake: FAKE, geoip: '', geoip6: '' };
     const exe = process.platform === 'win32' ? 'tor.exe' : 'tor';
-    const dirs = [process.env.OTO_TOR_DIR, resourcesPath && path.join(resourcesPath, 'tor'), path.join(appDir, 'vendor-tor')].filter(Boolean);
+    const dirs = [TDIR, resourcesPath && path.join(resourcesPath, 'tor'), path.join(appDir, 'vendor-tor')].filter(Boolean);
     for (const d of dirs) {
       const bin = [path.join(d, exe), path.join(d, 'tor', exe)].find((f) => fs.existsSync(f));
       if (bin) {
@@ -90,7 +92,7 @@ function createVpn({ userFile, readJSON, writeJSON, send, sessions, appDir, reso
         return { bin, geoip: data ? path.join(data, 'geoip') : '', geoip6: data ? path.join(data, 'geoip6') : '' };
       }
     }
-    if (process.env.OTO_TOR_PATH && fs.existsSync(process.env.OTO_TOR_PATH)) return { bin: process.env.OTO_TOR_PATH, geoip: '', geoip6: '' };
+    if (TPATH && fs.existsSync(TPATH)) return { bin: TPATH, geoip: '', geoip6: '' };
     // (1.9.4) Linux: Oto doesn't ship Tor there; it uses the system's own tor package (Arch: pacman -S tor). Only these
     // fixed places, never a name looked up on PATH, so nothing in a writable folder can stand in for it.
     for (const [bin, data] of systemTor) {

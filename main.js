@@ -671,7 +671,7 @@ CTX.vpnCovers = (ses) => VPN.covers(ses);
 // server with OTO_FEEDBACK_URL (only https, or http on this PC).
 const FEEDBACK = (() => {
   const { SUPABASE } = require('./account.js');
-  const env = process.env.OTO_FEEDBACK_URL || '';
+  const env = require('./main/dev-env.js').devEnv('OTO_FEEDBACK_URL') || ''; // (1.9.21) ignored by an installed Oto
   const url = /^https:\/\//.test(env) || /^http:\/\/127\.0\.0\.1:\d+\//.test(env) ? env : `${SUPABASE.url}/functions/v1/oto-feedback`;
   return require('./main/feedback.js').createFeedback({ net, url, key: SUPABASE.key, version: OTO_VERSION });
 })();
