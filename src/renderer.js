@@ -1624,8 +1624,14 @@ function showNextPerm() {
   const text = $('#permText');
   text.replaceChildren(h('b', {}, hostOf(p.origin) || p.origin), ` wants to ${permLabel(p)}`);
   $('#permBar').hidden = false;
+  // (1.9.21) Allow can't be clicked for the first moment a question shows: a page could ask right as you click
+  // something of its own ("double-click here"), so your second click would land on Allow without you reading it.
+  PERM_ARMED_AT = performance.now() + PERM_ARM_MS;
+  const al = $('#permAllow'); al.classList.add('arming'); clearTimeout(showNextPerm.t); showNextPerm.t = setTimeout(() => al.classList.remove('arming'), PERM_ARM_MS);
 }
+var PERM_ARMED_AT = 0; const PERM_ARM_MS = 700;
 function answerPerm(allow) {
+  if (allow && performance.now() < PERM_ARMED_AT) return; // too soon to be a real choice
   const p = permQueue.shift();
   if (p) oto.replyPermission(p.id, allow);
   showNextPerm();

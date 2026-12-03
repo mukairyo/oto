@@ -10,6 +10,16 @@ What's new and what got fixed in each version of Oto. Oto updates itself — you
 - **Shared hosting sites aren't flagged as a whole:** if a list names a service where anyone can make a site (like glitch.me or github.io), only that exact address is flagged, not everyone's sites on it.
 - As before, the check happens on your PC; nothing about the sites you visit is sent anywhere.
 
+**From a security test run against Oto (hostile test pages, code review):**
+
+- **Links to other apps are asked per kind:** saying Allow to a site's "flstudio" link used to let that site open *any* app link later without asking (and Block blocked them all). Now Oto asks and remembers each kind of link on its own, and you can see and change them in the site panel.
+- **Risky app links are always refused:** link types used in real Windows attacks (like `ms-msdt`, `search-ms`, `ms-officecmd`, `ms-appinstaller`) and links to local or network files are never handed to another app, with no question asked.
+- **No more Allow by accident:** Allow can't be clicked for the first 0.7 seconds after a site's question appears, so a page can't ask right under your second click.
+- **More risky file types get a warning before opening:** Office add-ins, troubleshooter packs, search and library files, Remote Desktop files, MHTML pages, Python and Java launchers, and Linux launchers and packages, on top of programs and scripts.
+- **Saved web pages stay in their lane:** an HTML file opened from your PC can open other local files, but not Chromium's own pages (`chrome://`, `devtools://`, `view-source:`).
+- **Tighter checks:** Oto now uses each page frame's real origin rather than what the page says it is, and checks every value the YouTube page hands back to Oto's window glow.
+- **Build tools updated:** a build-time library flagged as critical (cross-spawn) is updated. It is only used to build Oto, not inside the app.
+
 ## 1.9.20 — Round window buttons
 
 - **Round window buttons on Windows:** close, minimise and maximise are now three round coloured buttons, Mac style, that show their sign when you point at them. They sit in the top-left corner: in the sidebar's top row when the sidebar is open, or at the start of the top bar when it's collapsed or hidden. Settings → Appearance → Window buttons lets you put them on the right instead (close in the corner), or go back to the usual Windows buttons. Linux is unchanged: your window manager handles windows there.

@@ -207,7 +207,7 @@ async function v1SitePanel() {
     S.settings.blockTrackers ? h('div', { class: 'stat' },
       h('div', {}, h('b', {}, String(blockedPage)), h('small', {}, 'ads & trackers blocked here')),
       h('div', {}, h('b', {}, blockedAll > 9999 ? `${Math.round(blockedAll / 1000)}k` : String(blockedAll)), h('small', {}, 'blocked by Oto so far'))) : null,
-    h('div', { class: 'sec' }, ...V1_PERMS.map(permRow),
+    h('div', { class: 'sec' }, ...V1_PERMS.map(permRow), ...Object.keys(perms).filter((k) => k.startsWith(`${origin}|openExternal:`)).map((k) => k.slice(origin.length + 1)).filter((key) => /^openExternal:[a-z][a-z0-9+.-]{0,40}$/.test(key)).map((key) => permRow([key, `Open “${key.slice(13)}” links`, 'share'])), // (1.9.21) app links, per kind
       (() => { const k = `${origin}|cookies`, cur = perms[k] === false ? 'block' : perms[k] === 'session' ? 'session' : 'allow';
         const seg = h('div', { class: 'v1-seg3' }, ...[['allow', 'Allow'], ['block', 'Block'], ['session', 'Clear on close']].map(([id, l]) => h('button', { class: id === cur ? 'on' : '', title: id === 'session' ? 'Allow, but clear this site’s cookies when Oto closes' : '', onclick: async () => {
           perms = await oto.setPermission(k, id === 'allow' ? null : id === 'block' ? false : 'session');

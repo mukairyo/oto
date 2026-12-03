@@ -351,6 +351,7 @@ webview:fullscreen { border-radius: 0; }
 /* (1.9.20) the bar can sit over the top bar, which drags the window: without this, clicking Allow or Block moved the
    window instead (e.g. a site asking to open "flstudio" links in FL Studio) */
 #permBar, #permBar * { -webkit-app-region: no-drag; }
+#permAllow.arming { opacity: .45; pointer-events: none; transition: opacity .2s; }
 #permText b { font-weight: 600; }
 .perm-actions { display: flex; gap: 6px; flex: none; }
 @keyframes drop { from { opacity: 0; transform: translate(-50%, -6px); } }

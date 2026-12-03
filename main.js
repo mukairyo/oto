@@ -299,7 +299,9 @@ function guardWebContent(contents, tab) {
   // Websites can't send you to local files or browser-internal pages (only you can, by typing them):
   // a page that isn't itself a local file can't navigate itself or a frame to file:, view-source:, chrome: …
   const sameOrigin = (a, b) => { try { const x = new URL(a), y = new URL(b); return x.protocol === y.protocol && x.host === y.host; } catch { return false; } };
-  const mayOpen = (url) => !LOCAL_ONLY.test(String(url)) || /^file:/i.test(contents.getURL()) || (/^chrome-extension:/i.test(url) && sameOrigin(url, contents.getURL()));
+  // (1.9.21) a local file you opened may open other local files, but not Chromium's own pages (chrome:, devtools:,
+  // view-source:) or an extension's pages: an HTML file saved from the web is still the web's code
+  const mayOpen = (url) => !LOCAL_ONLY.test(String(url)) || (/^file:/i.test(contents.getURL()) && /^file:/i.test(String(url))) || (/^chrome-extension:/i.test(url) && sameOrigin(url, contents.getURL()));
   const blockLocal = (e, url) => { try { if (!mayOpen(url)) e.preventDefault(); } catch {} };
   contents.on('will-navigate', (e, url) => blockLocal(e, url));
   contents.on('will-frame-navigate', (e) => blockLocal(e, e && e.url));
@@ -742,6 +744,13 @@ function fileAllowed(p) {
 function originOf(u) { try { return new URL(u).origin; } catch { return String(u || ''); } }
 // Saved choice for a site, else the default for all sites ("*|permission"), else undefined (= ask).
 // Camera and microphone are separate ("camera" / "microphone"); older saves used one "media" key for both.
+// (1.9.21) app links: the link's kind (scheme), checked; null if it doesn't look like one
+function externalScheme(u) { const m = /^([a-z][a-z0-9+.-]{0,40}):/i.exec(String(u || '')); return m ? m[1].toLowerCase() : null; }
+// Link kinds Oto never hands to another app: local and network files, script hosts, and Windows link types used in
+// attacks (Follina's ms-msdt, search-ms file views, ms-officecmd, the app installer, old help viewers).
+const BAD_APP_LINKS = new Set(['file', 'smb', 'nfs', 'ftp', 'sftp', 'webdav', 'dav', 'ms-msdt', 'search-ms', 'search', 'ms-search', 'ms-officecmd', 'ms-cxh', 'ms-cxh-full',
+  'ms-appinstaller', 'ms-installer', 'shell', 'vbscript', 'javascript', 'jscript', 'data', 'blob', 'res', 'hcp', 'its', 'ms-its', 'mk', 'mhtml', 'cdl', 'jar', 'ms-wcrv',
+  'ms-gamebarservices', 'microsoft-edge', 'ie.http', 'ie.https', 'chrome', 'chrome-extension', 'devtools', 'ldap', 'telnet', 'rlogin', 'tn3270', 'gopher', 'ms-help', 'help']);
 function permDecide(origin, perm) {
   const k = `${origin}|${perm}`;
   if (k in perms) return perms[k];
@@ -790,7 +799,16 @@ function setupSession(part = PARTITION) {
     if (ALWAYS.has(permission)) return callback(true);
     const origin = originOf(details.requestingUrl || (wc && wc.getURL()));
     if (permission === 'display-capture') return callback(permDecide(origin, 'display-capture') !== false); // Oto's screen picker asks next
-    const parts = permission === 'media' ? mediaParts(details.mediaTypes) : [permission];
+    // (1.9.21) Links to other apps: asked and remembered per kind of link ("flstudio:", "steam:"), never for every app
+    // at once: a yes for FL Studio used to let that site open any app link later without asking. Link types that
+    // Windows attacks have used, and local or network files, are always refused.
+    let ext = null;
+    if (permission === 'openExternal') {
+      ext = externalScheme(details.externalURL);
+      if (!ext || BAD_APP_LINKS.has(ext)) return callback(false);
+      if (permDecide(origin, 'openExternal') === false) return callback(false); // a site blocked for app links before 1.9.21 stays blocked
+    }
+    const parts = permission === 'media' ? mediaParts(details.mediaTypes) : ext ? [`openExternal:${ext}`] : [permission];
     const vals = parts.map((p) => permDecide(origin, p));
     if (vals.some((v) => v === false)) return callback(false);
     if (vals.every((v) => v === true)) return callback(true);
@@ -974,7 +992,9 @@ function setupSession(part = PARTITION) {
 
 // ---------------------------------------------------------------- downloads: safety
 // File types that can run code when opened.
-const RISKY_FILE = /\.(exe|msi|msix|msixbundle|appx|appxbundle|bat|cmd|com|scr|pif|cpl|msc|ps1|psm1|vbs|vbe|js|jse|wsf|wsh|hta|lnk|url|reg|jar|dll|sys|iso|img|vhd|vhdx|application|appref-ms|gadget|inf|scf|chm|settingcontent-ms)$/i;
+// (1.9.21) more of the file types attacks use: Office add-ins and installer patches, troubleshooter packs (Follina),
+// search and library views, Remote Desktop files, script host leftovers, Java/Python launchers, and Linux launchers.
+const RISKY_FILE = /\.(exe|msi|msix|msixbundle|appx|appxbundle|appinstaller|msp|mst|bat|cmd|com|scr|pif|cpl|msc|ps1|psm1|psd1|ps1xml|ps2|ps2xml|psc1|psc2|vbs|vbe|vb|js|jse|wsf|wsh|wsc|ws|sct|hta|lnk|url|website|shb|shs|reg|jar|jnlp|py|pyw|pyz|dll|sys|ocx|iso|img|vhd|vhdx|application|appref-ms|xbap|gadget|inf|ins|isp|its|scf|chm|hlp|settingcontent-ms|mht|mhtml|diagcab|library-ms|search-ms|searchconnector-ms|rdp|xll|xlam|ppam|mde|ade|adp|accde|mof|msh|msh1|msh2|mshxml|msh1xml|msh2xml|cab|desktop|appimage|run|sh|bash|deb|rpm|flatpakref)$/i;
 // Windows' "this came from the internet" tag (Mark of the Web). Windows SmartScreen, Office Protected View and
 // others use it to warn before running or editing downloaded files. Written for every finished download.
 function markFromInternet(file, url, referrer) {
@@ -1397,7 +1417,11 @@ function setupIPC(ses) {
     try { for (const f of wc.mainFrame.framesInSubtree) { try { f.send('oto:shown'); } catch {} } } catch {}
   });
   // page-preload.js asks this once per page: should media wait for a click, and may this frame write cookies?
-  ipcMain.on('oto:page', (e, frameOrigin) => {
+  ipcMain.on('oto:page', (e, claimed) => {
+    // (1.9.21) the frame's origin as Electron knows it, not what the page's script says it is (a page whose renderer
+    // was taken over could otherwise claim to be another site and get that site's settings)
+    let frameOrigin = claimed;
+    try { const fo = e.senderFrame && e.senderFrame.origin; if (fo && fo !== 'null') frameOrigin = fo; } catch {}
     const r = { autoplay: false, cookies: false, fp: 0, fpStrict: false, yt: false, ytWall: false, ubol: false, hold: unseen.has(e.sender) };
     // YouTube (also its players embedded on other sites): strip the ads out of the player's data before it reads it,
     // so the player never waits for an ad Oto blocked (that left an empty player until you reloaded).

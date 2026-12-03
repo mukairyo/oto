@@ -146,6 +146,9 @@ function ambFrameValid(f) {
   if (typeof f.rgb !== 'string' || f.rgb.length !== f.w * f.h * 4 || !/^[A-Za-z0-9+/]+=*$/.test(f.rgb)) return false;
   if (!Array.isArray(f.pic) || f.pic.length !== 4 || !f.pic.every((v) => ambNum(v, -20000, 20000)) || f.pic[2] < 1 || f.pic[3] < 1) return false;
   if (!Number.isInteger(f.outer) || f.outer < 0 || f.outer > 46 || !Number.isInteger(f.inner) || f.inner < 0 || f.inner > 4) return false;
+  // (1.9.21) the optional hard-cut box and flags too: everything the page hands back is checked
+  if (f.cut != null && (!Array.isArray(f.cut) || f.cut.length !== 4 || !f.cut.every((v) => ambNum(v, -20000, 40000)))) return false;
+  if ((f.cutX !== undefined && typeof f.cutX !== 'boolean') || (f.cutY !== undefined && typeof f.cutY !== 'boolean') || (f.single !== undefined && typeof f.single !== 'boolean')) return false;
   return ambNum(f.ex, 0, 40000) && ambNum(f.step, 0.01, 0.6) && (f.istep === undefined || ambNum(f.istep, 0.01, 0.6)) && ambNum(f.blur, 0, 400) && ambNum(f.fadeStart, -50, 100) && ambNum(f.fadeCurve, 1, 100)
     && ambNum(f.strength, 0, 1) && ambNum(f.bright, 0.5, 1.5) && ambNum(f.colors, 0, 2);
 }
