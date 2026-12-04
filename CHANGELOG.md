@@ -3,6 +3,11 @@
 What's new and what got fixed in each version of Oto. Oto updates itself — you'll see
 "Oto x.y.z is ready — Restart" a few seconds after opening it when a new version is out.
 
+## 1.9.21.1 — 2026-12-04
+
+**Security**
+- Updated Oto's engine to Electron 45.5.0 (Chromium 156.0.8078.109) with the latest security fixes from Chrome. This update was made automatically.
+
 ## 1.9.21 — Stronger dangerous-site protection
 
 - **A much bigger threat list:** Oto Shield's "Warn me about dangerous sites" now also uses HaGeZi's Threat Intelligence Feeds (mini version), about 170,000 domains used for scams, fake shops, phishing and malware, on top of the URLhaus malware list and the phishing filter. A site on it gets Oto's warning page ("This site is known for scams or attacks"), and downloads from it are stopped.
