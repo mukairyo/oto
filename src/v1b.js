@@ -487,10 +487,11 @@ function v1Overview() {
   });
   // GRID | SKY: the familiar grid of Spaces, or Sky View (every tab a star; src/sky.js). Your choice is remembered.
   // GRID | SKY | GALAXY (Galaxy: each Space a spiral arm, the middle is now; src/sky.js)
-  const view = ['grid', 'sky', 'galaxy'].includes(S.settings.overviewView) ? S.settings.overviewView : 'sky';
+  // (1.9.22) GRID | SKY | ORBIT | GALAXY (Orbit: each Space a solar system, each tab a planet; src/orbit.js)
+  const view = ['grid', 'sky', 'orbit', 'galaxy'].includes(S.settings.overviewView) ? S.settings.overviewView : 'sky';
   const sky = view !== 'grid';
   const swBtn = (k, label) => h('button', { class: `b${k === view ? ' on' : ''}`, 'aria-pressed': String(k === view), onclick: () => { if (k === view) return; S.settings.overviewView = k; save(); v1CloseOverview(); v1Overview(); } }, label);
-  const sw = h('div', { class: 'v1-ovsw', role: 'group', 'aria-label': 'Overview view' }, swBtn('grid', 'Grid'), swBtn('sky', 'Sky'), swBtn('galaxy', 'Galaxy'));
+  const sw = h('div', { class: 'v1-ovsw', role: 'group', 'aria-label': 'Overview view' }, swBtn('grid', 'Grid'), swBtn('sky', 'Sky'), swBtn('orbit', 'Orbit'), swBtn('galaxy', 'Galaxy'));
   search.placeholder = sky ? 'Find a tab in any space…' : search.placeholder;
   layer.classList.toggle('sky', sky);
   layer.append(h('div', { class: 'top' }, h('div', { class: 'brand' }, h('b', {}, '音'), h('span', {}, 'OTO // SPACES')), h('label', { class: 'srch', html: icon('search') }, search), sw), grid,
@@ -508,7 +509,12 @@ function v1CloseOverview() { V1O.open = false; if (V1O.sky) { V1O.sky = false; s
 function v1Board14() {
   CMDS.overview = v1Overview;
   ACTIONS.push({ name: 'Space overview', kw: 'all spaces grid mission', icon: 'grid', run: v1Overview });
-  addEventListener('keydown', (e) => { if (e.key === 'Escape' && V1O.open) { e.stopPropagation(); v1CloseOverview(); } }, true);
+  addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !V1O.open) return;
+    e.stopPropagation();
+    if (V1O.sky && SKY.mode === 'orbit' && SKY.ofocus) { e.preventDefault(); orbitFocus(null); return; } // (inside a solar system: back out to all of them first)
+    v1CloseOverview();
+  }, true);
   $('#wsTitle').addEventListener('dblclick', (e) => { e.preventDefault(); v1Overview(); });
 }
 

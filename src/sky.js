@@ -295,6 +295,7 @@ function skyTabInfo(t) {
 
 function skyRelayout() {
   if (SKY.mode === 'galaxy') return galaxyRelayout();
+  if (SKY.mode === 'orbit') return orbitRelayout(); // (1.9.22, src/orbit.js)
   const tabs = S.tabs.map((t) => ({ id: t.id, ...skyTabInfo(t) }));
   let seed = null;
   if (!S.sky || !S.sky.v || S.sky.v < 2) { // from the Space layout of 1.6.8–1.7.0: every group keeps its shape and lines (then scattered)
@@ -344,6 +345,7 @@ const skyToScreen = (x, y) => [(x - SKY.cam.x) * SKY.cam.z + SKY.w / 2, (y - SKY
 const skyToWorld = (x, y) => [(x - SKY.w / 2) / SKY.cam.z + SKY.cam.x, (y - SKY.h / 2) / SKY.cam.z + SKY.cam.y];
 
 function skyFitAll() {
+  if (SKY.mode === 'orbit') return orbitFitAll();
   if (SKY.mode === 'galaxy') { // the whole galaxy with its arms' names, clear of the top bar and the bottom controls
     const R = SKY.gal.rMax + 150;
     const z = clamp(Math.min((SKY.w - 120) / (2 * R), (SKY.h - 220) / (2 * R * GAL.TILT + 70)), 0.22, 1.2);
@@ -372,6 +374,7 @@ function skyGlideTo(to, ms = 260) {
 }
 /** Fly to a Space (1–9 in Sky View). */
 function skyGoSpace(id, ms = 380) {
+  if (SKY.mode === 'orbit') return orbitFocus(id, ms);
   if (SKY.mode === 'galaxy') { // fly to the Space's arm: around its most recent tabs
     const st = [...SKY.starById.values()].filter((s) => s.ws === id).sort((a, b) => a.r - b.r).slice(0, 4);
     if (st.length) skyGlideTo({ x: st.reduce((a, s) => a + s.x, 0) / st.length, y: st.reduce((a, s) => a + s.y, 0) / st.length, z: 1 }, ms);
@@ -634,14 +637,16 @@ function skyFrame(now) {
     // star or opening one holds it still. A window that's open follows its star.
     if (skyMotion() && !SKY.drag && !SKY.dive && !SKY.fly) { SKY.turn += dt * (Math.PI * 2) / 360000; galaxyPlace(); if (SKY.card) skyPlaceCard(true); }
   }
+  if (SKY.mode === 'orbit') { const dt = SKY.lastT ? Math.min(100, now - SKY.lastT) : 0; SKY.lastT = now; orbitTick(dt); }
   skyDraw(now);
   skyTransition(now);
-  if (SKY.glide || SKY.trans || SKY.warp) skyKick();
+  if (SKY.glide || SKY.trans || SKY.warp || (SKY.mode === 'orbit' && orbMoving() && !document.hidden)) skyKick();
   else if (skyMotion() && !document.hidden) { clearTimeout(SKY.twinkle); SKY.twinkle = setTimeout(skyKick, 50); } // gentle twinkle, ~20 fps
 }
 
 function skyDraw(now = performance.now()) {
   if (SKY.mode === 'galaxy') return galaxyDraw(now);
+  if (SKY.mode === 'orbit') return orbitDraw(now);
   const c = SKY.ctx; if (!c || !SKY.lay) return;
   const { w, h, dpr } = SKY;
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1253,6 +1258,7 @@ function skyStarAt(x, y, skip = null) {
 }
 function skySpaceAt(x, y) {
   if (SKY.mode === 'galaxy') return null; // (no Spaces in the Galaxy since 1.7.10)
+  if (SKY.mode === 'orbit') return orbitSunAt(x, y);
   if (!SKY.lay.spaces.length) return null;
   const [wx, wy] = skyToWorld(x, y);
   let best = null, bd = Infinity;
@@ -1370,7 +1376,7 @@ function skyShowCard(id) {
         h('button', { class: 'x', title: 'Close tab', 'aria-label': 'Close tab', onclick: (e) => { e.stopPropagation(); skyClose(id); }, html: icon('x') })),
       img,
       h('div', { class: 'tt' }, favEl(t, null, true), h('b', {}, t.title || prettyUrl(t.url))),
-      h('div', { class: 'meta' }, h('span', {}, `${((ws && ws.name) || '').toUpperCase()} // ${String(s.g.name || '').toUpperCase()}`), h('span', { class: 'age' }, '')),
+      h('div', { class: 'meta' }, h('span', {}, `${((ws && ws.name) || '').toUpperCase()} // ${String((s.g && s.g.name) || (typeof s.o === 'number' ? `Orbit ${s.o + 1}` : '')).toUpperCase()}`), h('span', { class: 'age' }, '')),
       h('div', { class: 'acts' },
         h('button', { class: 'b pri', onclick: (e) => { e.stopPropagation(); skyOpen(id); } }, 'Open'),
         t.essential ? null : h('button', { class: 'b', onclick: (e) => { e.stopPropagation(); togglePin(id); skyShowCardRefresh(id); } }, t.pinned ? 'Unpin' : 'Pin'),
@@ -1438,13 +1444,15 @@ function skyStarMenu(t, x, y) {
 
 // ------------------------------------------------------------------ mounting into the space overview
 function skyMount(layer, search, mode = 'sky') {
-  SKY.mode = mode === 'galaxy' ? 'galaxy' : 'sky'; SKY.turn = SKY.turn || 0; SKY.lastT = 0; SKY.trans = null; SKY.pull = null;
+  SKY.mode = mode === 'galaxy' || mode === 'orbit' ? mode : 'sky'; SKY.ofocus = null; SKY.ohover = null; SKY.turn = SKY.turn || 0; SKY.lastT = 0; SKY.trans = null; SKY.pull = null;
   if (!S.sky) S.sky = { cam: null, gcam: null };
   SKY.on = true; SKY.layer = layer; SKY.hover = null; SKY.sel = null; SKY.drag = null; SKY.pan = null; SKY.gdrag = null; SKY.linking = null; SKY.hoverEdge = null;
   SKY.query = search.value.trim(); SKY.words = typeof words === 'function' ? words(SKY.query) : SKY.query.toLowerCase().split(/\s+/).filter(Boolean);
   document.body.classList.add('v1-sky-open');
   const box = h('div', { class: 'sky-box' });
-  const canvas = h('canvas', { class: 'sky-canvas', tabindex: '0', 'aria-label': SKY.mode === 'galaxy'
+  const canvas = h('canvas', { class: 'sky-canvas', tabindex: '0', 'aria-label': SKY.mode === 'orbit'
+    ? 'Orbit view: every Space a solar system, every tab a planet. Click a sun to go into it, a planet to open its tab; arrow keys move between tabs and Enter opens one.'
+    : SKY.mode === 'galaxy'
     ? 'Galaxy view: the galaxy, with the devices signed in to your Oto account circling it. Click a device to go to it; zoom in to come down to your tabs.'
     : 'Sky View: your tabs as stars. Use the search box, or arrow keys to move between tabs and Enter to open one.' });
   box.append(canvas);
@@ -1459,7 +1467,7 @@ function skyMount(layer, search, mode = 'sky') {
   size();
   SKY.ro = new ResizeObserver(size); SKY.ro.observe(box);
   // where you were looking last time, else the tab you're on, else everything
-  const saved = S.sky && S.sky[mode === 'galaxy' ? 'gcam' : 'cam'];
+  const saved = S.sky && S.sky[{ galaxy: 'gcam', orbit: 'ocam' }[SKY.mode] || 'cam'];
   const act = activeTab();
   // (the first time: every Space at once, so it's clear which Space holds what)
   if (saved && Number.isFinite(saved.x) && Number.isFinite(saved.z)) Object.assign(SKY.cam, { x: saved.x, y: saved.y, z: clamp(saved.z, 0.25, 2.5) });
@@ -1507,7 +1515,7 @@ function skyMount(layer, search, mode = 'sky') {
     if (SKY.drag) {
       if (Math.hypot(x - SKY.drag.x0, y - SKY.drag.y0) > 5) SKY.drag.moved = true;
       SKY.drag.mx = x; SKY.drag.my = y;
-      if (SKY.mode === 'galaxy') SKY.drag.over = skySpaceAt(x, y);
+      if (SKY.mode === 'galaxy' || SKY.mode === 'orbit') SKY.drag.over = skySpaceAt(x, y);
       else { const o = skyStarAt(x, y, SKY.drag.id); SKY.drag.over = o ? o.id : null; }
       canvas.style.cursor = SKY.drag.link ? 'crosshair' : 'grabbing'; skyKick(); return;
     }
@@ -1529,6 +1537,7 @@ function skyMount(layer, search, mode = 'sky') {
       }
       if (dv) { canvas.style.cursor = 'pointer'; if (SKY.hover) { SKY.hover = null; skyHideCardSoon(); } return; }
     }
+    if (SKY.mode === 'orbit') { const sun = s ? null : orbitSunAt(x, y); if (sun !== SKY.ohover) { SKY.ohover = sun; skyKick(); } if (sun) { canvas.style.cursor = 'pointer'; if (SKY.hover) { SKY.hover = null; skyHideCardSoon(); } return; } }
     canvas.style.cursor = s ? 'pointer' : 'grab';
     if (id !== SKY.hover) {
       SKY.hover = id; skyKick();
@@ -1553,7 +1562,7 @@ function skyMount(layer, search, mode = 'sky') {
     if (SKY.drag) {
       const d = SKY.drag; SKY.drag = null; canvas.style.cursor = '';
       if (!d.moved) { if (e.button === 0) skyOpen(d.id); return; }
-      if (SKY.mode === 'galaxy') { if (d.over && d.over !== d.ws) skyMove(d.id, d.over); skyDraw(); return; }
+      if (SKY.mode === 'galaxy' || SKY.mode === 'orbit') { if (d.over && d.over !== d.ws) skyMove(d.id, d.over); skyDraw(); return; }
       if (d.over) { // dropped on another star: joined to it (and, if it was moved, set down right next to it)
         if (!d.link) { const tg = SKY.starById.get(d.over), me = SKY.starById.get(d.id); if (tg && me && S.sky) { const sp = skySpotNear(tg.x, tg.y, Math.atan2(me.y - tg.y, me.x - tg.x), d.id); S.sky.pos[d.id] = [Math.round(sp[0]), Math.round(sp[1])]; } }
         skyConnect(d.id, d.over);
@@ -1579,7 +1588,7 @@ function skyMount(layer, search, mode = 'sky') {
     const r = canvas.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
     const [wx, wy] = skyToWorld(x, y);
     const want = SKY.cam.z * Math.exp(-e.deltaY * 0.0015);
-    const zMin = SKY.mode === 'galaxy' ? 0.22 : 0.25, zMax = SKY.mode === 'galaxy' ? 1.8 : 2.5;
+    const zMin = SKY.mode === 'galaxy' ? 0.22 : 0.25, zMax = SKY.mode === 'galaxy' ? 1.8 : SKY.mode === 'orbit' ? 3 : 2.5;
     if (SKY.mode === 'sky' && e.deltaY > 0 && want < zMin && SKY.cam.z <= zMin + 0.01) { skyEdgePull('out', x, y); return; }
     if (SKY.mode === 'galaxy' && e.deltaY < 0 && want > zMax && SKY.cam.z >= zMax - 0.01) { skyEdgePull('in', x, y); return; }
     const z = clamp(want, zMin, zMax);
@@ -1587,7 +1596,7 @@ function skyMount(layer, search, mode = 'sky') {
     SKY.cam.x = wx - (x - SKY.w / 2) / z; SKY.cam.y = wy - (y - SKY.h / 2) / z;
     skyHideCard(); skyKick(); skySaveCamSoon(); skyUpdateZoom();
   }, { passive: false });
-  canvas.addEventListener('mouseleave', () => { if (SKY.hover) { SKY.hover = null; skyDraw(); skyHideCardSoon(); } });
+  canvas.addEventListener('mouseleave', () => { if (SKY.ohover) { SKY.ohover = null; skyKick(); } if (SKY.hover) { SKY.hover = null; skyDraw(); skyHideCardSoon(); } });
   canvas.addEventListener('keydown', (e) => { if (e.key === 'Escape' && SKY.linking) { e.preventDefault(); e.stopPropagation(); SKY.linking = null; canvas.style.cursor = ''; skyDraw(); return; } skyKey(e); });
 
   // corner controls: zoom, back to the tab you're on, reset layout, help
@@ -1599,9 +1608,10 @@ function skyMount(layer, search, mode = 'sky') {
     h('button', { title: 'Zoom in', 'aria-label': 'Zoom in', onclick: () => skyZoomBy(1.25) }, '+'),
     h('button', { title: 'Show everything', 'aria-label': 'Show everything', onclick: () => skyGlideTo(skyFitAll()), html: icon('grid') }),
     h('button', { class: 'me', hidden: SKY.mode === 'galaxy', title: 'Back to the tab you’re on', 'aria-label': 'Back to the tab you’re on', onclick: () => { const a = activeTab(); if (a) skyFocusStar(a.id, 1); } }, '◎'),
-    h('button', { class: 'rst', hidden: SKY.mode === 'galaxy', title: 'Sort the stars by site again (you can undo it)', 'aria-label': 'Sort the stars by site again', onclick: () => skyResetLayout() }, '⟲'),
+    h('button', { class: 'rst', hidden: SKY.mode !== 'sky', title: 'Sort the stars by site again (you can undo it)', 'aria-label': 'Sort the stars by site again', onclick: () => skyResetLayout() }, '⟲'),
     h('button', { class: 'q', title: 'How to use Sky View', 'aria-label': 'How to use Sky View', onclick: () => skyHelp(true) }, '?'));
   layer.append(ctl);
+  if (SKY.mode === 'orbit') { orbitControls(ctl); orbitMeta(); }
   skyUpdateZoom();
   skyHelp(false);
   if (skyMotion()) { const to = { ...SKY.cam }; SKY.cam.z = to.z * 0.82; skyGlideTo(to, 380); }
@@ -1612,8 +1622,8 @@ function skyUpdateZoom() { if (SKY.zoomTxt) SKY.zoomTxt.textContent = `${Math.ro
 function skyZoomBy(f) {
   if (SKY.mode === 'sky' && f < 1 && SKY.cam.z <= 0.26) return skySwitchMode('galaxy', { ws: skySpaceAt(SKY.w / 2, SKY.h / 2) || S.activeWs });
   if (SKY.mode === 'galaxy' && f > 1 && SKY.cam.z >= 1.79) { SKY.pull = { dir: 'in', n: 1, t: performance.now() }; return skyEdgePull('in', SKY.w / 2, SKY.h / 2); }
-  skyGlideTo({ x: SKY.cam.x, y: SKY.cam.y, z: clamp(SKY.cam.z * f, SKY.mode === 'galaxy' ? 0.22 : 0.25, SKY.mode === 'galaxy' ? 1.8 : 2.5) }, 200); setTimeout(() => { skyUpdateZoom(); skySaveCam(); }, 220); }
-function skySaveCam() { if (S.sky) { S.sky[SKY.mode === 'galaxy' ? 'gcam' : 'cam'] = { x: Math.round(SKY.cam.x), y: Math.round(SKY.cam.y), z: +SKY.cam.z.toFixed(3) }; save(); } }
+  skyGlideTo({ x: SKY.cam.x, y: SKY.cam.y, z: clamp(SKY.cam.z * f, SKY.mode === 'galaxy' ? 0.22 : 0.25, SKY.mode === 'galaxy' ? 1.8 : SKY.mode === 'orbit' ? 3 : 2.5) }, 200); setTimeout(() => { skyUpdateZoom(); skySaveCam(); }, 220); }
+function skySaveCam() { if (S.sky) { S.sky[{ galaxy: 'gcam', orbit: 'ocam' }[SKY.mode] || 'cam'] = { x: Math.round(SKY.cam.x), y: Math.round(SKY.cam.y), z: +SKY.cam.z.toFixed(3) }; save(); } }
 function skySaveCamSoon() { clearTimeout(SKY.camT); SKY.camT = setTimeout(skySaveCam, 400); }
 function skyResetLayout() {
   const before = JSON.parse(JSON.stringify(S.sky || {}));
@@ -1625,11 +1635,13 @@ function skyResetLayout() {
 /** The controls, shown the first few times (then only behind the ? button). */
 function skyHelp(force) {
   if (SKY.help) { SKY.help.remove(); SKY.help = null; if (force) return; }
-  const key = SKY.mode === 'galaxy' ? 'galaxyHelpSeen2' : 'skyHelpSeen'; // (new tips for the Galaxy in 1.7.10)
+  const key = SKY.mode === 'galaxy' ? 'galaxyHelpSeen2' : SKY.mode === 'orbit' ? 'orbitHelpSeen' : 'skyHelpSeen'; // (new tips for the Galaxy in 1.7.10)
   const seen = S.settings[key] || 0;
   if (!force && seen >= 3) return;
   if (!force) { S.settings[key] = seen + 1; save(); }
-  const tips = SKY.mode === 'galaxy'
+  const tips = SKY.mode === 'orbit'
+    ? [['A sun', 'a Space: click to go in'], ['A planet', 'a tab: click to open'], ['Drag a planet', 'onto a sun to move it'], ['Esc', 'back out']]
+    : SKY.mode === 'galaxy'
     ? [['Your devices', 'are its stars'], ['Click one', 'go to it'], ['Dark', 'its app isn’t open'], ['Zoom in', 'down to your tabs']]
     : [['Drag a star', 'put it anywhere'], ['Drop on a star', 'join them'], ['Shift-drag', 'draw a line'], ['Right-click', 'more']];
   SKY.help = h('div', { class: 'sky-help' }, ...tips.map(([k, t]) => h('span', {}, h('kbd', {}, k), t)),

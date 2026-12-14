@@ -92,3 +92,12 @@ body.v1-sky-open .menu-layer { z-index: 400; }
 .sky-card .devtabs button { text-align: left; border: 0; background: transparent; color: #E6E0D4; font: 12.5px "Inter", "Segoe UI", system-ui, sans-serif; padding: 5px 6px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sky-card .devtabs button:hover { background: rgba(236, 232, 225, .08); }
 .sky-card.dev .acts { grid-template-columns: 1fr 1fr; }
+
+/* (1.9.22) Orbit: the label top-left, and the way back out of a solar system (src/orbit.js) */
+.orb-meta { position: absolute; z-index: 3; left: 28px; top: 78px; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; pointer-events: none;
+  font: 10.5px/1.6 ui-monospace, Consolas, "DejaVu Sans Mono", monospace; letter-spacing: 1.6px; text-transform: uppercase; color: #8A8C92; }
+.orb-meta b { font-weight: 400; color: #D4D2CC; }
+.orb-meta .orb-back { pointer-events: auto; margin-top: 10px; height: 34px; padding: 0 14px; border: 0; border-radius: 8px; background: rgba(17, 19, 24, .85); color: #F1EEE8;
+  box-shadow: inset 0 0 0 1px rgba(241, 238, 232, .2); font: inherit; letter-spacing: 1.2px; cursor: pointer; }
+.orb-meta .orb-back:hover, .orb-meta .orb-back:focus-visible { box-shadow: inset 0 0 0 1px rgba(241, 238, 232, .5); outline: none; }
+.sky-ctl .orb-paths[aria-pressed="true"] { background: #E4E3DF; color: #111; }
