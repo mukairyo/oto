@@ -8,7 +8,7 @@
 // pause button, the planets stand still; they also hold still while you point at one, so it's easy to click.
 // It shares Sky's camera, starfield, search, preview window and jump (src/sky.js); this file draws and places.
 
-const ORB = { TILT: 0.57, ORBITS: 7, R0: 46, STEP: 25 };
+const ORB = { TILT: 0.57, ORBITS: 7, R0: 66, STEP: 40 }; // (wider since the first build: planets and names had too little room)
 const ORB_PAL = [['#a9b5c3', '#4c5369'], ['#c2a887', '#705c49'], ['#8ca9c3', '#354b6e'], ['#bcb3a0', '#686358'], ['#b5a3c2', '#5a4a72'], ['#829e92', '#3a544e']];
 
 function orbHash(str) { let h = 0; for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) | 0; return h >>> 0; }
@@ -26,7 +26,7 @@ function orbitLayout(tabs, spaces) {
     let x = 0, y = 0;
     if (i > 0) { // round the middle one, on a wide oval that grows when there are many
       const k = n - 1, a = -Math.PI * 0.78 + ((i - 1) / k) * Math.PI * 2;
-      const rx = 520 + Math.max(0, k - 4) * 70, ry = 300 + Math.max(0, k - 4) * 50;
+      const rx = 820 + Math.max(0, k - 4) * 110, ry = 480 + Math.max(0, k - 4) * 80;
       x = Math.cos(a) * rx; y = Math.sin(a) * ry;
     }
     const s = i === 0 ? 1.16 : Math.min(1.02, 0.8 + mine.length * 0.025);
@@ -38,7 +38,7 @@ function orbitLayout(tabs, spaces) {
       const pr = orbRng(orbHash(String(t.id)) || 3);
       return {
         id: t.id, ws: w.id, o,
-        r: ORB.R0 + o * ORB.STEP + (o > 2 ? 7 : 0),
+        r: ORB.R0 + o * ORB.STEP + (o > 2 ? 10 : 0),
         a0: pr() * Math.PI * 2 + slot * (Math.PI * 2) / perOrbit,
         sp: (0.105 - o * 0.011) * dir,
         size: 5 + pr() * 3.5 + (t.active ? 2 : 0),
@@ -46,7 +46,7 @@ function orbitLayout(tabs, spaces) {
         ring: !!t.pinned, moon: !!t.audible,
       };
     });
-    return { ws: w.id, x, y, s, rot: (r() - 0.5) * 1.1, R: ORB.R0 + (K - 1) * ORB.STEP + 7 + 20, planets };
+    return { ws: w.id, x, y, s, rot: (r() - 0.5) * 1.1, R: ORB.R0 + (K - 1) * ORB.STEP + 10 + 24, planets };
   });
   return { systems };
 }
