@@ -53,3 +53,19 @@ These are CI measurements, not controlled Chrome comparisons. Working sets may i
 - No changes to proxy routing, TLS, download permissions, private downloads, caching policy, or WebRTC privacy. Streaming, screen sharing and network recovery remain to be tested separately.
 
 Phase 5 CI correction: the first run failed a source-level Mark of the Web assertion and the new parallel-download fixture used over-escaped filename regexes. Preserve the existing synchronous Mark of the Web call, fix the fixture matchers and require a completed event and full-size file for each distinct transfer. All original security assertions remain enabled.
+
+## Phase 6 — comparison tooling and measured CI baseline
+
+Run `node scripts/benchmark.js` from the repository. Open the printed loopback address in installed Chrome and Oto, one at a time. Enter exact browser version and configuration. Run five trials per browser in alternating order; save the JSON from each run. Keep both windows at the same viewport and scaling, on AC power, same driver/refresh rate, no other tabs or background load. Disable extensions for the clean baseline; repeat with normal Oto Shield settings. Compare corresponding runs with `node scripts/compare-benchmarks.js chrome.json oto.json`. Negative second-vs-first percentages mean lower latency. Compare the median of five trial medians, not the fastest trial. This synthetic test measures JS arithmetic, DOM layout, animation-frame intervals and loopback transfers; it is not a full browsing or GPU benchmark.
+
+For broader parity, run Speedometer 3, JetStream and MotionMark using the same versions and test conditions in both browsers. Record cold/warm startup separately, five-tab and 20-tab process-tree memory (same OS metric), video dropped frames, GPU decode status and battery drain. Use fresh test profiles; do not use personal browsing data. Run a separate real-site compatibility matrix for login, passkeys, extensions, streaming, WebRTC and downloads. Do not weaken security to improve scores.
+
+| CI metric (PR run 49636136077, commit 747da2ad) | Windows | Linux |
+| --- | ---: | ---: |
+| Local page open median | 134 ms | 119 ms |
+| Async save main-thread median | 1.0 ms | 0.9 ms |
+| IPC median | 0.8 ms | 0.6 ms |
+| Five-tab process working sets | 1544 MB | 2066 MB |
+| End-to-end | 444/444 | 442/442 |
+
+CI uses virtual graphics and does not establish Chrome parity. Results vary between runners, and the navigation benchmark changed in Phase 3. No real Chrome or physical GPU results yet. Authentication, screen sharing, streaming and network recovery remain release gates. This branch is still a draft, not a released version.
