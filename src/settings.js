@@ -91,13 +91,14 @@ function housekeeping() {
   // Memory saver: put background tabs to sleep.
   const idle = UNLOAD_AFTER[S.settings.unloadAfter];
   if (idle) {
+    let changed = false;
     for (const [id, v] of V) {
       const t = tabById(id);
-      if (!t || isActiveAnywhere(id) || mediaBusy(id, v)) continue;
+      if (!t || isActiveAnywhere(id) || mediaBusy(id, v) || v.loading || v.crashed || !v.ready) continue;
       const since = v.hiddenAt || t.lastActive || now;
-      if (now - since > idle) destroyView(id);
+      if (now - since > idle) { destroyView(id); changed = true; }
     }
-    render();
+    if (changed) render();
   }
 }
 
@@ -136,17 +137,21 @@ function freezeTick() {
   if (!ttl) return;
   const now = Date.now();
   for (const [id, v] of V) {
-    if (v.frozen || !v.ready || !v.wcId || mediaBusy(id, v) || v.loading || isActiveAnywhere(id)) continue;
+    if (v.frozen || v.crashed || !v.ready || !v.wcId || mediaBusy(id, v) || v.loading || isActiveAnywhere(id)) continue;
     const t = tabById(id);
     const since = v.hiddenAt || (t && t.lastActive);
     if (!since || now - since < ttl) continue;
     v.frozen = true;
-    oto.freezeTab(v.wcId, true).then((ok) => { if (!ok) v.frozen = false; render(); });
+    oto.freezeTab(v.wcId, true).then((ok) => {
+      if (V.get(id) !== v) return;
+      if (!ok) v.frozen = false;
+      render();
+    }, () => { if (V.get(id) === v) { v.frozen = false; render(); } });
   }
 }
 function thawView(v) {
   v.frozen = false;
-  if (v.wcId) oto.freezeTab(v.wcId, false);
+  if (v.wcId) oto.freezeTab(v.wcId, false).catch(() => {});
 }
 function thawAll() { for (const v of V.values()) if (v.frozen) thawView(v); render(); }
 

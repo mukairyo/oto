@@ -15,3 +15,20 @@ Development branch only; no release version bump until validation. Oto keeps its
 
 ## Subsequent work
 Audit existing GPU and video settings, tab lifecycle, extension API gaps and networking. Test Windows and Linux first. Consider a separate WebContentsView migration prototype because Electron documents webview stability limitations; do not replace the production architecture without parity tests. Do not merge unrelated security patches or publish a release from this branch until its dependencies and CI are verified.
+
+## Phase 2 — resource management
+- Serialize freeze/thaw per guest to prevent an outstanding freeze from overtaking a user-triggered thaw.
+- Battery saver uses the normal active-Space, split-view and media exclusions, also preserving pinned, essential, loading and crashed tabs. Removed forced script-based video pauses.
+- Memory housekeeping skips loading/unready/crashed views and only redraws the sidebar if it actually unloaded a view.
+- Added tests for lifecycle request ordering, independent guest queues and battery saver exclusions.
+
+### Phase 1 baseline (CI run 49603553943, commit 7c05c195)
+| Metric | Linux runner | Windows runner |
+| --- | ---: | ---: |
+| Local page open, median of five | 116 ms | 488 ms |
+| Async profile save main-thread cost, median | 1.1 ms | 1.1 ms |
+| IPC round-trip median | 0.6 ms | 0.9 ms |
+| Five-tab process working sets | 2089 MB | 1419 MB |
+| End-to-end checks | 439/439 | 441/441 |
+
+These are CI measurements, not controlled Chrome comparisons. Working sets may include shared memory. GPU utilization, real video frame pacing and battery drain are not yet measured. Existing hardware acceleration defaults are unchanged; no speculative Chromium switches were added.

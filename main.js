@@ -1426,14 +1426,7 @@ function setupIPC(ses) {
   ipcMain.handle('tab:freeze', async (_e, wcId, frozen) => {
     const wc = webContents.fromId(wcId);
     if (!wc || wc.isDestroyed() || wc.getType() !== 'webview') return false;
-    try {
-      const dbg = wc.debugger;
-      if (!dbg.isAttached()) dbg.attach('1.3');
-      await dbg.sendCommand('Page.enable');
-      await dbg.sendCommand('Page.setWebLifecycleState', { state: frozen ? 'frozen' : 'active' });
-      if (!frozen && !require('./main/worker-guard.js').isGuarded(wc)) dbg.detach(); // stays connected for worker protection
-      return true;
-    } catch { return false; }
+    return require('./main/tab-lifecycle.js').setLifecycle(wc, !!frozen, require('./main/worker-guard.js').isGuarded);
   });
   ipcMain.handle('perm:list', () => perms);
   ipcMain.handle('perm:set', async (_e, key, val) => {
