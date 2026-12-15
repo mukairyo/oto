@@ -61,10 +61,11 @@ async function anonymous() {
     const read = await call('GET', `/rest/v1/${t}?select=*&limit=5`);
     record(`anonymous can't read ${t}`, emptyOrRefused(read), `HTTP ${read.status}${Array.isArray(read.json) ? `, ${read.json.length} rows` : ''}`);
     const ins = await call('POST', `/rest/v1/${t}`, { body: testRow(t, fake), prefer: 'return=minimal' });
-    record(`anonymous can't add to ${t}`, refused(ins) || ins.status >= 400, `HTTP ${ins.status}`);
-    const upd = await call('PATCH', `/rest/v1/${t}?user_id=not.is.null`, { body: { blob: 'x' }, prefer: 'return=representation' });
+    record(`anonymous can't add to ${t}`, refused(ins), `HTTP ${ins.status}`);
+    // Never run a broad mutation: if RLS is broken it could alter real customer data.
+    const upd = await call('PATCH', ownRows(t, fake), { body: { blob: 'x' }, prefer: 'return=representation' });
     record(`anonymous can't change ${t}`, emptyOrRefused(upd), `HTTP ${upd.status}`);
-    const del = await call('DELETE', `/rest/v1/${t}?user_id=not.is.null`, { prefer: 'return=representation' });
+    const del = await call('DELETE', ownRows(t, fake), { prefer: 'return=representation' });
     record(`anonymous can't delete from ${t}`, emptyOrRefused(del), `HTTP ${del.status}`);
   }
 }
@@ -107,20 +108,26 @@ async function oneWay(me, other) {
     record(`${X} can write its own ${t} row`, put.status >= 200 && put.status < 300, `HTTP ${put.status}`);
     const own = await call('GET', `${ownRows(t, me.uid)}&select=user_id,blob`, { token: me.token });
     record(`${X} can read its own ${t} row`, own.status === 200 && Array.isArray(own.json) && own.json.some((r) => r.blob === `rls-${X}`), `HTTP ${own.status}`);
+    // Check anonymous writes against a real, dedicated fixture too; the anonymous-only
+    // mode has no existing fixture and cannot prove that anonymous mutations are blocked.
+    const anonUpdate = await call('PATCH', ownRows(t, me.uid), { body: { blob: 'tampered' }, prefer: 'return=representation' });
+    record(`anonymous can't change ${X}'s ${t} fixture`, emptyOrRefused(anonUpdate), `HTTP ${anonUpdate.status}`);
+    const anonDelete = await call('DELETE', ownRows(t, me.uid), { prefer: 'return=representation' });
+    record(`anonymous can't delete ${X}'s ${t} fixture`, emptyOrRefused(anonDelete), `HTTP ${anonDelete.status}`);
     const read = await call('GET', `/rest/v1/${t}?user_id=eq.${me.uid}&select=*`, { token: other.token });
     record(`${Y} can't read ${X}'s ${t}`, emptyOrRefused(read), `HTTP ${read.status}`);
     const all = await call('GET', `/rest/v1/${t}?select=user_id&limit=1000`, { token: other.token });
     record(`${Y} sees only its own rows in ${t}`, all.status === 200 && Array.isArray(all.json) && all.json.every((r) => r.user_id === other.uid), `HTTP ${all.status}`);
-    const upd = await call('PATCH', `/rest/v1/${t}?user_id=eq.${me.uid}`, { token: other.token, body: { blob: 'tampered' }, prefer: 'return=representation' });
+    const upd = await call('PATCH', ownRows(t, me.uid), { token: other.token, body: { blob: 'tampered' }, prefer: 'return=representation' });
     record(`${Y} can't change ${X}'s ${t}`, emptyOrRefused(upd), `HTTP ${upd.status}`);
-    const del = await call('DELETE', `/rest/v1/${t}?user_id=eq.${me.uid}`, { token: other.token, prefer: 'return=representation' });
+    const del = await call('DELETE', ownRows(t, me.uid), { token: other.token, prefer: 'return=representation' });
     record(`${Y} can't delete ${X}'s ${t}`, emptyOrRefused(del), `HTTP ${del.status}`);
     const ins = await call('POST', `/rest/v1/${t}`, { token: other.token, body: { ...testRow(t, me.uid, 'forged'), ...(t === 'oto_devices' ? { device_id: `${DEV}-forged` } : {}) }, prefer: 'return=minimal' });
-    record(`${Y} can't add rows as ${X} in ${t}`, refused(ins) || ins.status >= 400, `HTTP ${ins.status}`);
+    record(`${Y} can't add rows as ${X} in ${t}`, refused(ins), `HTTP ${ins.status}`);
     // privilege escalation: the other account moves its own row to me
     await upsert(other, t, `rls-${Y}`);
     const move = await call('PATCH', `${ownRows(t, other.uid)}`, { token: other.token, body: { user_id: me.uid }, prefer: 'return=representation' });
-    record(`${Y} can't move its rows to ${X} in ${t}`, emptyOrRefused(move) || move.status >= 400, `HTTP ${move.status}`);
+    record(`${Y} can't move its rows to ${X} in ${t}`, emptyOrRefused(move), `HTTP ${move.status}`);
     // the database itself, read back by the owners: nothing of X's changed, nothing was added as X, Y's row is still Y's
     const still = await call('GET', `/rest/v1/${t}?user_id=eq.${me.uid}&select=blob`, { token: me.token });
     record(`${X}'s ${t} rows are untouched and nothing was added in its name`, still.status === 200 && Array.isArray(still.json) && still.json.length > 0 && still.json.every((r) => r.blob !== 'tampered' && r.blob !== 'forged' && r.blob !== `rls-${Y}`), `HTTP ${still.status}`);
@@ -159,7 +166,7 @@ async function tokens(A) {
   } catch (e) {
     if (e instanceof Unreachable) { console.log(`INCONCLUSIVE  ${e.message}`); code = 3; }
     else if (e instanceof NotConfigured) { console.log(`NOT RUN  ${e.message}`); code = 2; }
-    else { console.log(`FAIL  the check broke: ${e.message}`); code = 1; }
+    else { console.log('FAIL  the check broke unexpectedly (details omitted to avoid leaking backend data)'); code = 1; }
   }
   const failed = results.filter((r) => !r.pass);
   if (failed.length) code = 1;
