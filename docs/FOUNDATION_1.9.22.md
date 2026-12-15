@@ -38,3 +38,9 @@ These are CI measurements, not controlled Chrome comparisons. Working sets may i
 - Graphics status reports canvas/raster, compositing, video decode/encode and WebGL status using Chromium's feature values; distinguishes software, disabled, unavailable and reduced performance. Records abnormal GPU process exits in memory for the current session only.
 - Improve local page benchmark to wait for the exact expected navigation and fail if any page does not finish. CI reports GPU capability without requiring physical hardware.
 - No new forced GPU flags, no automatic changes to Shield or fingerprint protection, no external GPU telemetry. Actual acceleration, frame pacing, dropped frames and power draw still require physical GPU tests (Windows and Linux, NVIDIA/AMD/Intel where possible). Driver-check removal can reduce acceleration on previously unsupported Linux drivers; this is intentional.
+
+## Phase 4 — extension session compatibility (first milestone)
+- Explicitly constrain extension tab registration, selection, context menus and creation acknowledgments to normal browsing guests. Private and isolated Space sessions remain separate.
+- Extension-created tabs go to a normal Space even if an isolated Space is currently selected; background requests do not switch the user's active Space. If no normal Space exists, the request fails rather than mixing cookie jars.
+- Clean up extension tab creation timers on completion and add regression coverage for session ownership and the real Chrome tabs.create API.
+- No new Chrome APIs or authentication-provider bypasses are claimed. Login popup, passkey, cookie and wider site compatibility checks remain outstanding. Electron's partial extension API coverage remains a limit.

@@ -640,8 +640,8 @@ function insertTab(tab, after) {
 
 let justOpened = null;
 const openerOf = new Map(); // tab id → id of the tab it was opened from (this session only)
-function newTab(url, { background = false, opener = null } = {}) {
-  const tab = { id: uid(), url, title: prettyUrl(url), favicon: '', ws: S.activeWs, pinned: false, essential: false, lastActive: Date.now() };
+function newTab(url, { background = false, opener = null, workspace = S.activeWs } = {}) {
+  const tab = { id: uid(), url, title: prettyUrl(url), favicon: '', ws: workspace, pinned: false, essential: false, lastActive: Date.now() };
   insertTab(tab, opener);
   if (opener && opener.id) openerOf.set(tab.id, opener.id);
   justOpened = tab.id;
@@ -1905,7 +1905,12 @@ function wire() {
 
   // extension API → Oto tabs
   oto.on('ext:create-tab', ({ id, url, active }) => {
-    const t = newTab(url, { background: !active, opener: activeTab() });
+    // An extension belongs to the normal session even if the user is looking at
+    // an isolated Space. Open it in a normal Space, or return an explicit error.
+    const normal = S.workspaces.find(w => w.id === S.activeWs && !w.v1Own) || S.workspaces.find(w => !w.v1Own);
+    if (!normal || AVOCADO_MODE) { oto.extTabReady(id, 0); return; }
+    const opener = activeTab();
+    const t = newTab(url, { background: !active, opener: opener && opener.ws === normal.id ? opener : null, workspace: normal.id });
     const v = V.get(t.id) || ensureView(t);
     t.extReq = id;
     if (v.wcId) { oto.extTabReady(id, v.wcId); delete t.extReq; }

@@ -378,7 +378,7 @@ app.on('web-contents-created', (_e, contents) => {
     lastMouse = now;
     sendVia(contents, 'page-mouse', now);
   });
-  if (EXT.extensions && win) { try { EXT.extensions.addTab(contents, win); } catch {} }
+  EXT.registerTab(contents);
   guardWebContent(contents, contents);
   contents.on('context-menu', (_ev, params) => showContextMenu(contents, params));
 });
@@ -544,7 +544,7 @@ let lastCtx = null;
 function showContextMenu(wc, p) {
   if (prefs.v1Menu !== false && win && !win.isDestroyed()) {
     let hasExt = false;
-    try { hasExt = !!(EXT.extensions && EXT.extensions.getContextMenuItems(wc, p).length); } catch {}
+    try { hasExt = !!(EXT.extensions && EXT.acceptsTab(wc) && EXT.extensions.getContextMenuItems(wc, p).length); } catch {}
     lastCtx = { wc, p };
     sendVia(wc, 'ctx:show', {
       wcId: wc.id, x: p.x, y: p.y, linkURL: p.linkURL || '', linkText: p.linkText || '', srcURL: p.srcURL || '',
@@ -649,7 +649,7 @@ function showNativeContextMenu(wc, p) {
       sep,
     );
   }
-  if (EXT.extensions) {
+  if (EXT.extensions && EXT.acceptsTab(wc)) {
     try {
       const extItems = EXT.extensions.getContextMenuItems(wc, p);
       if (extItems.length) t.push(...extItems, sep);
