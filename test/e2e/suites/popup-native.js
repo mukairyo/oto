@@ -15,24 +15,30 @@ module.exports = async (t) => {
   ses.setPermissionCheckHandler(() => false);
   const prefs = { session: ses, sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false };
   const host = new BaseWindow({ width: 800, height: 600, show: true, title: 'Local popup architecture test' });
-  const view = new WebContentsView({ webPreferences: prefs });
-  host.contentView.addChildView(view);
-  view.setBounds({ x: 0, y: 0, width: 800, height: 600 });
-  const wc = view.webContents, children = new Set();
+  const children = new Set();
   const guard = (contents, url) => {
     const deny = (e, target) => { if (target !== url) e.preventDefault(); };
     contents.on('will-navigate', deny);
     contents.on('will-redirect', deny);
   };
-  guard(wc, OPEN);
-  wc.setWindowOpenHandler(({ url, disposition }) => url === CHILD && disposition === 'new-window'
-    ? { action: 'allow', overrideBrowserWindowOptions: { width: 560, height: 720, webPreferences: prefs } }
-    : { action: 'deny' });
-  wc.on('did-create-window', child => {
-    children.add(child);
-    guard(child.webContents, CHILD);
-    child.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  const manager = require('../../../main/native-tab-host.js').createNativeTabHost({
+    host, WebContentsView,
+    prepare(wc) {
+      guard(wc, OPEN);
+      wc.setWindowOpenHandler(({ url, disposition }) => url === CHILD && disposition === 'new-window'
+        ? { action: 'allow', overrideBrowserWindowOptions: { width: 560, height: 720, webPreferences: prefs } }
+        : { action: 'deny' });
+      wc.on('did-create-window', child => {
+        children.add(child);
+        guard(child.webContents, CHILD);
+        child.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+      });
+      return true;
+    },
   });
+  const wc = manager.create('auth', ses);
+  const { width, height } = host.getContentBounds();
+  manager.show([{ id: 'auth', bounds: { x: 0, y: 0, width, height } }]);
   const findChild = () => [...children].find(w => !w.isDestroyed() && w.webContents.getURL() === CHILD);
   const closeChildren = () => { for (const w of children) if (!w.isDestroyed()) w.destroy(); children.clear(); };
   try {
@@ -60,7 +66,7 @@ module.exports = async (t) => {
     t.check('native view honors explicit noopener isolation', noOpener === true);
   } finally {
     closeChildren();
-    if (!wc.isDestroyed()) wc.close();
+    manager.dispose();
     if (!host.isDestroyed()) host.destroy();
   }
 };
