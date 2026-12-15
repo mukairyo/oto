@@ -1030,7 +1030,7 @@ function setupSession(part = PARTITION) {
       if (st === 'cancelled' && !file) return;
       let iconUrl = '';
       if (st === 'completed' && file) rememberFile(file);
-      if (st === 'completed' && file) markFromInternet(file, snapshot.url, item.getReferrer ? item.getReferrer() : '');
+      if (st === 'completed' && file) markFromInternet(file, item.getURL(), item.getReferrer ? item.getReferrer() : '');
       if (st === 'completed' && file) { try { iconUrl = (await app.getFileIcon(file, { size: 'normal' })).toDataURL(); } catch {} }
       send('download', { ...snapshot, state: st, icon: iconUrl, doneAt: Date.now() });
     });

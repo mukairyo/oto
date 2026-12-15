@@ -51,7 +51,13 @@ module.exports = async (t) => {
   await t.sleep(10500);
   const normal = webContents.fromId(normalId), own = webContents.fromId(ownId);
   const records = [];
-  const listener = (_event, item) => { if (/slow\\.bin/.test(item.getURL())) records.push(item.getSavePath()); };
+  const listener = (_event, item) => {
+    const url = new URL(item.getURL());
+    if (url.pathname !== '/slow.bin' || !url.searchParams.has('parallel')) return;
+    const record = { file: item.getSavePath(), state: 'pending', source: url.searchParams.get('parallel') };
+    records.push(record);
+    item.once('done', (_ev, state) => { record.state = state; });
+  };
   normal.session.on('will-download', listener); own.session.on('will-download', listener);
   try {
     normal.downloadURL('http://fine.site/slow.bin?parallel=normal');
@@ -59,11 +65,11 @@ module.exports = async (t) => {
     const deadline = Date.now() + 12000;
     let complete = [];
     do {
-      complete = fs.readdirSync(dir).filter(f => /^slow(?: \\(\\d+\\))?\\.bin$/.test(f) && fs.statSync(path.join(dir, f)).size === 8 * 64 * 1024);
-      if (complete.length >= 3) break;
+      complete = fs.readdirSync(dir).filter(f => /^slow(?: \(\d+\))?\.bin$/.test(f) && fs.statSync(path.join(dir, f)).size === 8 * 64 * 1024);
+      if (complete.length >= 3 && records.length === 2 && records.every(r => r.state === 'completed')) break;
       await t.sleep(200);
     } while (Date.now() < deadline);
-    t.check('parallel downloads in separate Spaces use distinct paths and both finish', records.length === 2 && records.every(Boolean) && new Set(records).size === 2 && complete.length >= 3, JSON.stringify({ records: records.map(f => path.basename(f || '')), complete }));
+    t.check('parallel downloads in separate Spaces use distinct paths and both finish', records.length === 2 && new Set(records.map(r => r.source)).size === 2 && records.every(r => r.file && r.state === 'completed' && complete.includes(path.basename(r.file))) && new Set(records.map(r => r.file)).size === 2 && complete.length >= 3, JSON.stringify({ records: records.map(r => ({ ...r, file: path.basename(r.file || '') })), complete }));
   } finally { normal.session.removeListener('will-download', listener); own.session.removeListener('will-download', listener); }
   // opening a program asks first; Cancel opens nothing
   const exe = path.join(dir, 'e2e-setup.exe'); fs.writeFileSync(exe, 'MZ');

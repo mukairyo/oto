@@ -51,3 +51,5 @@ These are CI measurements, not controlled Chrome comparisons. Working sets may i
 - Avoid retaining rejected downloads in the active item map; capture completion metadata before asynchronous icon lookup because Electron can destroy the item after the done event.
 - Add unit coverage for simultaneous names and a real-browser parallel-download test across two Space sessions.
 - No changes to proxy routing, TLS, download permissions, private downloads, caching policy, or WebRTC privacy. Streaming, screen sharing and network recovery remain to be tested separately.
+
+Phase 5 CI correction: the first run failed a source-level Mark of the Web assertion and the new parallel-download fixture used over-escaped filename regexes. Preserve the existing synchronous Mark of the Web call, fix the fixture matchers and require a completed event and full-size file for each distinct transfer. All original security assertions remain enabled.
