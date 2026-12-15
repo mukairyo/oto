@@ -142,7 +142,10 @@ let lastKey = { combo: '', t: 0 };
 const AVOCADO = 'avocado';
 const avocadoWins = new Set();
 const isAvocadoUi = (wc) => !!wc && [...avocadoWins].some((w) => !w.isDestroyed() && w.webContents === wc);
-function hostOfWc(wc) { try { return wc ? (wc.hostWebContents || wc) : null; } catch { return null; } }
+// Native page ownership is assigned only in the main process. It is not a
+// new IPC trust rule: page contents must never become trusted UI senders.
+const nativeOwners = new WeakMap();
+function hostOfWc(wc) { try { return wc ? (nativeOwners.get(wc) || wc.hostWebContents || wc) : null; } catch { return null; } }
 function sendVia(wc, ch, ...args) {
   const host = hostOfWc(wc);
   if (host && !host.isDestroyed() && isAvocadoUi(host)) { host.send(ch, ...args); return; }
@@ -339,6 +342,7 @@ function guardWebContent(contents, tab) {
   // starts with the site it's really on: a page can't pass itself off as a sign-in window for another site.
   contents.on('did-create-window', (child) => {
     try {
+      if (nativeOwners.has(tab)) nativeOwners.set(child.webContents, nativeOwners.get(tab));
       guardWebContent(child.webContents, tab);
       const showSite = () => {
         if (child.isDestroyed()) return;
@@ -354,6 +358,34 @@ function guardWebContent(contents, tab) {
   });
 }
 const { popupTitle } = require('./main/popup-title.js');
+
+// Experimental native host: reuse the real page guard and existing prepared
+// sessions without exposing a renderer command channel or switching normal tabs.
+// A future UI integration must use this owner-bound boundary, not arbitrary IDs.
+function createNativeBrowsingHost(host) {
+  if (!host || host.isDestroyed() || (host !== win && !avocadoWins.has(host))) throw new Error('unknown browsing window');
+  const owner = host.webContents, privateMode = avocadoWins.has(host);
+  const { WebContentsView } = require('electron');
+  const manager = require('./main/native-tab-host.js').createNativeTabHost({
+    host, WebContentsView,
+    prepare(wc) {
+      nativeOwners.set(wc, owner);
+      guardWebContent(wc, wc);
+      wc.on('before-input-event', (e, input) => handleKeys(e, input, wc));
+      wc.on('context-menu', (_e, params) => showContextMenu(wc, params));
+      return true;
+    },
+  });
+  return {
+    create(id, partition) {
+      if (privateMode ? partition !== AVOCADO : partition !== PARTITION && !spaceSessions.has(partition)) throw new Error('invalid browsing session for owner');
+      return manager.create(id, session.fromPartition(partition));
+    },
+    show: manager.show, close: manager.close, dispose: manager.dispose,
+  };
+}
+// Main-process only; not exposed through preload or IPC.
+module.exports.createNativeBrowsingHost = createNativeBrowsingHost;
 
 // Every page (webview) gets keyboard shortcuts, tab-style popups and a context menu.
 app.on('web-contents-created', (_e, contents) => {

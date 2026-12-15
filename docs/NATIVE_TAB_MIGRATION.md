@@ -19,3 +19,8 @@ This is not a new release, and the old engine is unchanged. The architecture cho
 
 ## CI correction
 Run 49668586230 rejected the native host's explicit `nodeIntegrationInSubFrames: true` preference. The experimental host now keeps it false and tests that explicitly; no existing security assertion is relaxed. Full frame-level Shield/preload parity must be independently designed and tested before production integration. This does not resolve the legacy webview popup release gate.
+
+## Integration milestone 2 — existing page policy
+Run 49669551271: security/unit checks passed; the six native prototype checks passed on both platforms. The legacy webview handshake alone failed (Windows 457/458, Linux 455/456). The subframe preference correction is verified.
+Added a main-process-only native browsing host that accepts an actual Oto window and existing permitted session, maps native guests and their popups to that owner, and uses the existing guardWebContent policy rather than the prototype's fixed-URL popup policy. A new real Electron suite exercises this boundary using the normal session, checks rejection of the private partition, native opener messaging, privileged API absence, cross-origin DOM denial and blocked local/data popups.
+No new renderer-facing IPC, no switch to native production tabs, and no removal of the failing legacy test. This is a staged integration step; full frame protection, all tab commands and UI layering remain outstanding. Fresh CI must verify this code before further integration.
