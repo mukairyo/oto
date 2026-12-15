@@ -44,3 +44,10 @@ These are CI measurements, not controlled Chrome comparisons. Working sets may i
 - Extension-created tabs go to a normal Space even if an isolated Space is currently selected; background requests do not switch the user's active Space. If no normal Space exists, the request fails rather than mixing cookie jars.
 - Clean up extension tab creation timers on completion and add regression coverage for session ownership and the real Chrome tabs.create API.
 - No new Chrome APIs or authentication-provider bypasses are claimed. Login popup, passkey, cookie and wider site compatibility checks remain outstanding. Electron's partial extension API coverage remains a limit.
+
+## Phase 5 — download reliability (first milestone)
+- Share one download ID sequence across normal and separate-login Space sessions to prevent pause/cancel/resume commands targeting the wrong item.
+- Reserve automatically chosen destination names while transfers are pending, avoiding same-name collisions within the browser even before the file appears on disk. Existing-file checks remain in place; this is not an OS-level exclusive file lock.
+- Avoid retaining rejected downloads in the active item map; capture completion metadata before asynchronous icon lookup because Electron can destroy the item after the done event.
+- Add unit coverage for simultaneous names and a real-browser parallel-download test across two Space sessions.
+- No changes to proxy routing, TLS, download permissions, private downloads, caching policy, or WebRTC privacy. Streaming, screen sharing and network recovery remain to be tested separately.

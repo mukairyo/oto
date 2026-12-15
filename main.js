@@ -70,7 +70,9 @@ function urlFromArgv(argv) {
 }
 
 // Settings the main process needs (kept in sync by the UI).
-const dlItems = new Map(); // active downloads by id
+const dlItems = new Map(); // active downloads by id, across all normal Space sessions
+let dlSeq = 0;
+const downloadReservations = require('./main/download-name.js').createReservations();
 let prefs = { downloadsAsk: false, gpc: true, clearOnExit: false, updateChannel: 'stable' };
 
 function send(channel, ...args) {
@@ -964,13 +966,11 @@ function setupSession(part = PARTITION) {
   }
 
   // Downloads go straight to the Downloads folder, Chrome-style.
-  let dlSeq = 0;
   ses.on('will-download', (_e, item, wc) => {
     const id = ++dlSeq;
     const closeBlank = blankTabCloser(wc, item);
     const name = item.getFilename() || 'download';
     const url = item.getURL();
-    dlItems.set(id, item);
     // A download that came from (or was redirected through) a known malware/phishing site is stopped.
     try {
       const chain = item.getURLChain ? item.getURLChain() : [url];
@@ -991,10 +991,19 @@ function setupSession(part = PARTITION) {
         askPermission(wc, origin, 'automaticDownloads', (ok) => { try { if (ok) item.resume(); else item.cancel(); } catch {} });
       }
     } catch {}
+    let reservation = null;
     if (!prefs.downloadsAsk) {
-      // Checked name, always inside your downloads folder, never overwriting an existing file (main/download-name.js)
-      try { item.setSavePath(require('./main/download-name.js').downloadPath(dlFolder(), name)); } catch { item.cancel(); return; }
+      // Reserve a name even before Chromium creates the destination file.
+      // Other downloads (including isolated Spaces) cannot choose it meanwhile.
+      try {
+        reservation = downloadReservations.reserve(dlFolder(), name);
+        item.setSavePath(reservation.file);
+      } catch {
+        if (reservation) reservation.release();
+        item.cancel(); closeBlank(true); return;
+      }
     }
+    dlItems.set(id, item);
     // With "ask where to save", Electron shows the Save dialog itself; we report once a path is chosen.
     let announced = false;
     let last = 0;
@@ -1013,14 +1022,17 @@ function setupSession(part = PARTITION) {
     });
     item.once('done', async (_ev, st) => {
       dlItems.delete(id);
+      if (reservation) reservation.release();
       closeBlank(true);
-      const file = item.getSavePath();
+      // Electron destroys a DownloadItem after its done event. Read all fields
+      // before awaiting icon extraction; never call its methods afterwards.
+      const snapshot = base(), file = snapshot.path;
       if (st === 'cancelled' && !file) return;
       let iconUrl = '';
       if (st === 'completed' && file) rememberFile(file);
-      if (st === 'completed' && file) markFromInternet(file, item.getURL(), item.getReferrer ? item.getReferrer() : '');
+      if (st === 'completed' && file) markFromInternet(file, snapshot.url, item.getReferrer ? item.getReferrer() : '');
       if (st === 'completed' && file) { try { iconUrl = (await app.getFileIcon(file, { size: 'normal' })).toDataURL(); } catch {} }
-      send('download', { ...base(), state: st, icon: iconUrl, doneAt: Date.now() });
+      send('download', { ...snapshot, state: st, icon: iconUrl, doneAt: Date.now() });
     });
   });
 

@@ -40,6 +40,31 @@ module.exports = async (t) => {
     try { motw = fs.readFileSync(path.join(dir, 'report.pdf') + ':Zone.Identifier', 'utf8'); } catch (e) { motw = `missing (${e.code})`; }
     t.check('Windows Mark of the Web is set on downloads (ZoneId=3)', /ZoneId=3/.test(motw) && /HostUrl=http:\/\/fine\.site\/report\.pdf/.test(motw), motw.replace(/\r?\n/g, ' | '));
   }
+  // Two independent cookie jars share the download manager, not download IDs.
+  // Keep the existing download protections enabled; use the local fixture only.
+  const normalId = await t.js('V.get(activeTab().id).wcId');
+  await t.js("(() => { S.workspaces.push({ id: 'dl-e2e', name: 'Downloads test', emoji: '', image: '', color: '#888888', colors: ['#888888'], intensity: .8, grain: .1, v1Own: true }); save(); switchWorkspace('dl-e2e'); return 1; })()");
+  await t.open('http://fine.site/?download-space=1', 3000);
+  const ownId = await t.js('V.get(activeTab().id).wcId');
+  const { webContents } = require('electron');
+  // Wait out the previous download burst window without changing the permission policy.
+  await t.sleep(10500);
+  const normal = webContents.fromId(normalId), own = webContents.fromId(ownId);
+  const records = [];
+  const listener = (_event, item) => { if (/slow\\.bin/.test(item.getURL())) records.push(item.getSavePath()); };
+  normal.session.on('will-download', listener); own.session.on('will-download', listener);
+  try {
+    normal.downloadURL('http://fine.site/slow.bin?parallel=normal');
+    own.downloadURL('http://fine.site/slow.bin?parallel=own');
+    const deadline = Date.now() + 12000;
+    let complete = [];
+    do {
+      complete = fs.readdirSync(dir).filter(f => /^slow(?: \\(\\d+\\))?\\.bin$/.test(f) && fs.statSync(path.join(dir, f)).size === 8 * 64 * 1024);
+      if (complete.length >= 3) break;
+      await t.sleep(200);
+    } while (Date.now() < deadline);
+    t.check('parallel downloads in separate Spaces use distinct paths and both finish', records.length === 2 && records.every(Boolean) && new Set(records).size === 2 && complete.length >= 3, JSON.stringify({ records: records.map(f => path.basename(f || '')), complete }));
+  } finally { normal.session.removeListener('will-download', listener); own.session.removeListener('will-download', listener); }
   // opening a program asks first; Cancel opens nothing
   const exe = path.join(dir, 'e2e-setup.exe'); fs.writeFileSync(exe, 'MZ');
   const asked = [], opened = [];
