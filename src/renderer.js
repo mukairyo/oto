@@ -516,7 +516,15 @@ function bindView(tab, v) {
     applyBoosts(tab, v);
     if (isActive()) updateChrome();
   });
-  el.addEventListener('did-start-loading', () => { v.loading = true; v.error = null; refresh(); });
+  el.addEventListener('render-process-gone', () => {
+    if (V.get(tab.id) !== v) return;
+    v.loading = false; v.audible = false; v.frozen = false; v.crashed = true;
+    if (isActive()) document.body.classList.remove('fs');
+    // Keep an existing dangerous-site warning rather than letting a crash hide it.
+    if (!v.error || v.error.code !== 'danger') v.error = { code: 'crash', url: tab.url };
+    refresh();
+  });
+  el.addEventListener('did-start-loading', () => { if (!v.crashed) { v.loading = true; v.error = null; refresh(); } });
   el.addEventListener('did-stop-loading', () => { v.loading = false; if (!v.error) dangerShow(tab, v, ''); refresh(); });
   el.addEventListener('did-start-navigation', (e) => {
     if (e.isMainFrame && !e.isInPlace) {
@@ -557,7 +565,7 @@ function bindView(tab, v) {
   });
   el.addEventListener('did-fail-load', (e) => {
     if (e.isMainFrame && dangerShow(tab, v, e.validatedURL || '')) { if (isActive()) updateChrome(); return; }
-    if (!e.isMainFrame || e.errorCode === -3) return; // -3 = aborted (user navigated away)
+    if (v.crashed || !e.isMainFrame || e.errorCode === -3) return; // -3 = aborted (user navigated away)
     // (1.9.21) Oto's HTTPS upgrade didn't work and it's already opening the http:// address: no error page for that
     if (v.httpsBack && v.httpsBack.url === e.validatedURL && Date.now() - v.httpsBack.at < 5000) return;
     v.error = { code: e.errorCode, desc: e.errorDescription, url: e.validatedURL || tab.url };
@@ -593,6 +601,16 @@ function loadIn(tab, url) {
   const v = V.get(tab.id);
   tab.url = url;
   if (!v) return;
+  if (v.crashed) {
+    // Recreate only this guest, in its original Space/session. No automatic
+    // reload loop or form resubmission; recovery follows explicit navigation.
+    destroyView(tab.id);
+    const fresh = ensureView(tab);
+    fresh.wv.classList.toggle('on', S.active[S.activeWs] === tab.id);
+    applySplit(); render();
+    if (S.active[S.activeWs] === tab.id) updateChrome();
+    return;
+  }
   v.error = null;
   if (v.ready) wv(v, (w) => w.loadURL(url).catch(() => {}));
   else v.wv.setAttribute('src', url);
@@ -1305,6 +1323,7 @@ function setShield(v) {
 }
 
 const ERRORS = {
+  crash: ['This tab stopped working', () => 'Try reloading this page. Your other tabs and Spaces are still open.'],
   '-105': ['Couldn’t find this site', (u) => `Check the spelling of ${hostOf(u) || 'the address'} — the server couldn’t be found.`],
   '-106': ['You’re offline', () => 'Check your internet connection and try again.'],
   '-102': ['Connection refused', (u) => `${hostOf(u) || 'The site'} refused to connect.`],

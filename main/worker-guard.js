@@ -30,9 +30,18 @@ function guard(wc, protectionFor) {
   try { if (!dbg.isAttached()) dbg.attach('1.3'); } catch (e) { console.warn('[oto] worker protection unavailable for this tab:', e && e.message); return false; }
   watched.add(wc);
   // every step has a time limit: whatever happens, a held worker or frame is let go within a second or two
-  const send = (method, params, sessionId) => Promise.race([dbg.sendCommand(method, params || {}, sessionId).catch(() => null), new Promise((r) => setTimeout(r, 1500, null))]);
+  const send = async (method, params, sessionId) => {
+    let timer;
+    try {
+      return await Promise.race([
+        Promise.resolve(dbg.sendCommand(method, params || {}, sessionId)).catch(() => null),
+        new Promise((resolve) => { timer = setTimeout(resolve, 1500, null); }),
+      ]);
+    } catch { return null; }
+    finally { clearTimeout(timer); }
+  };
   const AUTO = { autoAttach: true, waitForDebuggerOnStart: true, flatten: true };
-  dbg.on('message', async (_e, method, params) => {
+  const onMessage = async (_e, method, params) => {
     if (method !== 'Target.attachedToTarget' || !params || !params.sessionId) return;
     const sid = params.sessionId, info = params.targetInfo || {};
     try {
@@ -45,8 +54,16 @@ function guard(wc, protectionFor) {
     } catch (e) {} finally {
       if (params.waitingForDebugger) send('Runtime.runIfWaitingForDebugger', {}, sid); // never leave a worker or frame held
     }
-  });
-  dbg.on('detach', () => watched.delete(wc));
+  };
+  // DevTools and renderer recovery can detach the debugger; do not keep old
+  // listeners around when the tab is guarded again.
+  const cleanup = () => {
+    dbg.removeListener('message', onMessage);
+    dbg.removeListener('detach', cleanup);
+    watched.delete(wc);
+  };
+  dbg.on('message', onMessage);
+  dbg.once('detach', cleanup);
   send('Target.setAutoAttach', AUTO);
   return true;
 }
