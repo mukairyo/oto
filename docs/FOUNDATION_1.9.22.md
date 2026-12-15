@@ -32,3 +32,9 @@ Audit existing GPU and video settings, tab lifecycle, extension API gaps and net
 | End-to-end checks | 439/439 | 441/441 |
 
 These are CI measurements, not controlled Chrome comparisons. Working sets may include shared memory. GPU utilization, real video frame pacing and battery drain are not yet measured. Existing hardware acceleration defaults are unchanged; no speculative Chromium switches were added.
+
+## Phase 3 — graphics reliability and diagnostics
+- Keep Chromium's default GPU acceleration on Windows and preserve the existing user-controlled Linux video decode option. Remove the opt-in VA-API driver-check bypass; respect explicitly disabled Chromium features and preserve existing feature switches.
+- Graphics status reports canvas/raster, compositing, video decode/encode and WebGL status using Chromium's feature values; distinguishes software, disabled, unavailable and reduced performance. Records abnormal GPU process exits in memory for the current session only.
+- Improve local page benchmark to wait for the exact expected navigation and fail if any page does not finish. CI reports GPU capability without requiring physical hardware.
+- No new forced GPU flags, no automatic changes to Shield or fingerprint protection, no external GPU telemetry. Actual acceleration, frame pacing, dropped frames and power draw still require physical GPU tests (Windows and Linux, NVIDIA/AMD/Intel where possible). Driver-check removal can reduce acceleration on previously unsupported Linux drivers; this is intentional.
