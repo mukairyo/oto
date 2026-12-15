@@ -16,7 +16,7 @@ const results = [];
 const save = () => fs.writeFileSync(OUT, JSON.stringify(results, null, 1));
 process.on('uncaughtException', (e) => { results.push({ name: 'no crash in Oto', pass: false, detail: String(e && e.stack).slice(0, 300) }); save(); });
 if (process.env.OTO_E2E_SEED && fs.existsSync(process.env.OTO_E2E_SEED)) fs.cpSync(process.env.OTO_E2E_SEED, process.env.OTO_E2E_PROFILE, { recursive: true });
-require(process.env.OTO_E2E_MAIN || '../../main.js');
+const main = require(process.env.OTO_E2E_MAIN || '../../main.js');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 app.whenReady().then(async () => {
@@ -28,7 +28,7 @@ app.whenReady().then(async () => {
   await sleep(4500);
   const ui = win.webContents;
   const t = {
-    win, ui, sleep, platform: process.platform, ports: { http: +process.env.OTO_E2E_HTTP, https: +process.env.OTO_E2E_HTTPS },
+    win, ui, sleep, main, platform: process.platform, ports: { http: +process.env.OTO_E2E_HTTP, https: +process.env.OTO_E2E_HTTPS },
     js: (code) => ui.executeJavaScript(code),
     page: (code) => ui.executeJavaScript(`V.get(activeTab().id).wv.executeJavaScript(${JSON.stringify(code)})`),
     open: async (url, wait = 2500) => { await ui.executeJavaScript(`(openUrl(${JSON.stringify(url)}, { newTabForce: true }), 1)`); await sleep(wait); },

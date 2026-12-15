@@ -1,9 +1,11 @@
 'use strict';
 // Exercise the native view with Oto's real page guard and normal Space session.
 // No renderer RPC or test-only security bypass; production tabs still use webview.
-const { BrowserWindow, session } = require('electron');
-const { createNativeBrowsingHost } = require('../../../main.js');
+// run.js imports suites in plain Node to read their seed metadata.
+// Load Electron only when the suite runs inside the real Electron harness.
 module.exports = async (t) => {
+  const { BrowserWindow, session } = require('electron');
+  const { createNativeBrowsingHost } = t.main;
   const wait = async (fn, ms = 10000) => {
     const until = Date.now() + ms;
     do { try { const result = await fn(); if (result) return result; } catch {} await t.sleep(200); } while (Date.now() < until);

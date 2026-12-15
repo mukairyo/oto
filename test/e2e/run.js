@@ -26,11 +26,27 @@ function run(cmd, args, env, timeout) {
 }
 
 (async () => {
+  // Validate suite imports before starting the server or spending minutes in
+  // Electron. Suites are also imported in the harness, where the runtime APIs
+  // exist; module scope here must only declare tests and optional seed data.
+  const modules = new Map();
+  for (const suite of want) {
+    try {
+      if (!SUITES.includes(suite)) throw new Error('unknown suite');
+      const mod = require(path.join(__dirname, 'suites', suite + '.js'));
+      if (typeof mod !== 'function') throw new Error('suite must export a function');
+      modules.set(suite, mod);
+    } catch (error) {
+      console.error('E2E suite import failed in Node: ' + suite, error);
+      process.exitCode = 1;
+    }
+  }
+  if (process.exitCode) return;
   const srv = await start();
   const all = [];
   for (const suite of want) {
     const profile = fs.mkdtempSync(path.join(os.tmpdir(), `oto-e2e-${suite}-`));
-    const mod = require(path.join(__dirname, 'suites', `${suite}.js`));
+    const mod = modules.get(suite);
     // every profile starts as "already set up" (first-run setup and intro skipped), like a normal user's second start;
     // HTTPS upgrades start off, since the test sites are plain http:// (the https suite turns them on to test them)
     fs.writeFileSync(path.join(profile, 'state.json'), JSON.stringify({ onboarded: true, lastSeenVersion: require('../../package.json').otoVersion, settings: { v1Intro: false, showWhatsNew: false, v1IntroSound: false, httpsUpgrade: false } }));
