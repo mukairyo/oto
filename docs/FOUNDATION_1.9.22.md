@@ -69,3 +69,11 @@ For broader parity, run Speedometer 3, JetStream and MotionMark using the same v
 | End-to-end | 444/444 | 442/442 |
 
 CI uses virtual graphics and does not establish Chrome parity. Results vary between runners, and the navigation benchmark changed in Phase 3. No real Chrome or physical GPU results yet. Authentication, screen sharing, streaming and network recovery remain release gates. This branch is still a draft, not a released version.
+
+## Release validation checkpoint
+
+Phase 6 CI at `9068d636` (PR run 49643021063): 303 unit tests (302 passed, one skipped, zero failed), lint passed, production dependency audit reported zero vulnerabilities, 444/444 Windows and 442/442 Linux end-to-end checks passed. The installation-time audit also reported 12 vulnerabilities including dev dependencies (11 moderate, 1 high); investigate separately before release, do not claim zero vulnerabilities across all dependencies. The virtual CI environments reported software rendering; physical GPU performance is unverified.
+
+- Integrated the separate, previously green security hardening patch `a0b5f4bf` into Foundation. Its backend access workflow (49582332682) reported 90/90, including anonymous and two-account checks in both directions. The combined branch requires a fresh CI run.
+- Added real Chromium crash-recovery and simulated sign-in popup regression coverage in the disposable e2e profile. These tests are not a real provider login or passkey certification. A Chromium process may host multiple guests, so crash recovery does not guarantee every unrelated tab survives a shared-process failure.
+- Before release: rerun CI; review dependency audit including development tooling; test real login and passkeys, screen sharing/calls, streaming and physical GPU behavior; compare Oto and Chrome on the same machine. No version bump, merge or publication is authorized by this checkpoint.
