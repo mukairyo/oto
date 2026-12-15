@@ -159,6 +159,49 @@ const FEEDBACK = [], FEEDBACK_FAIL = [];
 function handler(req, res) {
   const host = String(req.headers.host || '').split(':')[0].toLowerCase().replace(/\.$/, '').replace(/\.sec$/, '.site');
   const url = new URL(req.url, 'http://x');
+  // A real page-script login handshake (no privileged IPC or synthetic message
+  // events). The fixture uses fixed local origins and verifies the WindowProxy
+  // and a per-attempt challenge on both sides.
+  if (host === 'fine.site' && url.pathname === '/recovery-auth-opener') {
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    return res.end(page('Auth opener', `<button id="sign-in">Sign in</button><script>
+      window.authProbe = { opened: false, messages: 0, origin: '', sourceMatches: false, result: false };
+      let popup = null, challenge = '';
+      addEventListener('message', e => {
+        if (e.data && e.data.kind === 'oto-auth-reply') {
+          authProbe.messages++;
+          authProbe.origin = e.origin;
+          authProbe.sourceMatches = e.source === popup;
+          authProbe.result = e.origin === 'http://login.site' && e.source === popup && e.data.challenge === challenge;
+        }
+      });
+      document.getElementById('sign-in').onclick = () => {
+        challenge = Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');
+        popup = window.open('http://login.site/recovery-auth-popup', 'oto-recovery-auth', 'popup,width=560,height=720');
+        authProbe.opened = !!popup;
+      };
+      window.sendAuthChallenge = () => {
+        if (popup) popup.postMessage({ kind: 'oto-auth-challenge', challenge }, 'http://login.site');
+        return !!popup;
+      };
+    </script>`));
+  }
+  if (host === 'login.site' && url.pathname === '/recovery-auth-popup') {
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    return res.end(page('Auth popup', `<script>
+      window.authProbe = { ready: false, opener: !!window.opener, messages: 0, origin: '', sourceMatches: false, replied: false };
+      addEventListener('message', e => {
+        if (!e.data || e.data.kind !== 'oto-auth-challenge') return;
+        authProbe.messages++;
+        authProbe.origin = e.origin;
+        authProbe.sourceMatches = e.source === window.opener;
+        if (e.origin !== 'http://fine.site' || !window.opener || e.source !== window.opener) return;
+        window.opener.postMessage({ kind: 'oto-auth-reply', challenge: e.data.challenge }, 'http://fine.site');
+        authProbe.replied = true;
+      });
+      authProbe.ready = true;
+    </script>`));
+  }
   if (url.pathname === '/__tls-tries') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(String(TLS_TRIES.n)); }
   // (1.8.1) stand-in for Oto's feedback service: remembers what arrived; ?fail=1 on the next answer says no
   if (url.pathname === '/__feedback') {

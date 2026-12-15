@@ -17,20 +17,26 @@ module.exports = async (t) => {
   const old = webContents.fromId(await id()), oldId = old.id;
   const tabId = await t.js('activeTab().id');
   await old.executeJavaScript("document.cookie = 'recovery=own; path=/'; localStorage.setItem('recovery', 'own'); 1");
-  // A local, simulated cross-origin authentication popup. No external login
-  // service or actual credentials are used.
+  // Use real page scripts for the auth handshake rather than a message sent
+  // from a privileged test evaluation. Keep origin and source checks strict.
   const before = new Set(BrowserWindow.getAllWindows().map(w => w.id));
-  await old.executeJavaScript("window.__authResult = ''; addEventListener('message', e => { if (e.origin === 'http://login.site' && e.source === window.__authPopup) window.__authResult = e.data; }); window.__authPopup = window.open('http://login.site/?recovery=auth', 'oto-test-auth', 'popup,width=560,height=720'); 1", true);
-  const popup = await wait(() => BrowserWindow.getAllWindows().find(w => !before.has(w.id) && w.webContents.getURL() === 'http://login.site/?recovery=auth'));
+  await old.loadURL('http://fine.site/recovery-auth-opener');
+  const openerReady = await wait(() => old.executeJavaScript("!!window.authProbe"));
+  t.check('local authentication opener fixture is ready', !!openerReady);
+  if (openerReady) await old.executeJavaScript("document.getElementById('sign-in').click(); 1", true);
+  const popup = await wait(() => BrowserWindow.getAllWindows().find(w => !before.has(w.id) && w.webContents.getURL() === 'http://login.site/recovery-auth-popup'));
   t.check('cross-origin sign-in style popup opens in the initiating session', !!popup && popup.webContents.session === old.session);
   if (popup) {
     try {
-      const opener = await popup.webContents.executeJavaScript("!!window.opener");
-      await popup.webContents.executeJavaScript("if (window.opener) window.opener.postMessage('local-auth-result', 'http://fine.site'); 1");
-      const received = await wait(() => old.executeJavaScript("window.__authResult === 'local-auth-result'"));
-      t.check('sign-in style popup retains opener and can return a cross-origin message', opener && !!received);
+      const ready = await wait(() => popup.webContents.executeJavaScript("!!(window.authProbe && window.authProbe.ready)"));
+      if (ready) await old.executeJavaScript("window.sendAuthChallenge()");
+      const received = await wait(() => old.executeJavaScript("!!window.authProbe.result"));
+      const a = await old.executeJavaScript("window.authProbe");
+      const b = await popup.webContents.executeJavaScript("window.authProbe");
+      t.check('sign-in style popup retains opener and can return a cross-origin message', !!(ready && received && a.opened && a.sourceMatches && a.origin === 'http://login.site' && b.opener && b.sourceMatches && b.origin === 'http://fine.site' && b.replied), JSON.stringify({ opener: a, popup: b }));
     } finally { if (!popup.isDestroyed()) popup.destroy(); }
   }
+  await old.loadURL('http://fine.site/?recovery=own');
   // Chromium can share renderers. Only force a crash after verifying separate
   // processes, so the control is meaningful and the browser UI is not targeted.
   const separate = old.getOSProcessId() > 0 && normal.getOSProcessId() > 0 && old.getOSProcessId() !== normal.getOSProcessId() && old.getOSProcessId() !== t.ui.getOSProcessId();
