@@ -17,7 +17,9 @@ const CLICK_IDS = new Set([
 // The address without click identifiers, or '' when there is nothing to remove (or it isn't a web address).
 function cleanNavigation(url) {
   if (typeof url !== 'string' || url.length > 8192 || url.indexOf('?') < 0 || !/^https?:/i.test(url)) return '';
-  const q = url.indexOf('?'), hash = url.indexOf('#', q);
+  const q = url.indexOf('?'), hash = url.indexOf('#');
+  // A question mark inside a fragment is not a navigation query (e.g. hash-based app routes).
+  if (hash >= 0 && hash < q) return '';
   const query = url.slice(q + 1, hash < 0 ? undefined : hash);
   // the rest of the address is kept exactly as it was (no re-encoding): only whole "name=value" parts are dropped
   const parts = query.split('&');

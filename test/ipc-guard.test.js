@@ -164,3 +164,42 @@ test('(1.9.21) the open channels pages and extensions use still refuse huge or d
     assert.strictEqual(ipc.invoke('crx-msg', page, { a: 1 }), 'ext');
   } finally { console.warn = silence; }
 });
+
+test('Web Store channels enforce exact origin, size and depth for invokes and synchronous messages', () => {
+  const { ipc } = setup();
+  const origin = 'https://chromewebstore.google.com';
+  const event = { ...ev('webview', origin + '/'), senderFrame: { url: origin + '/', origin } };
+  const wrong = { ...event, senderFrame: { url: origin + '.example/', origin: origin + '.example' } };
+  let ran = 0;
+  ipc.handle('chromeWebstore.test', () => { ran++; return 'ok'; });
+  ipc.on('chrome.test', (e) => { ran++; e.returnValue = 'ok'; });
+  const silence = console.warn; console.warn = () => {};
+  try {
+    let deep = {}; for (let i = 0; i < 70; i++) deep = { d: deep };
+    const huge = 'x'.repeat(2 * 1024 * 1024);
+    for (const [e, value] of [[wrong, 'small'], [event, huge], [event, deep]]) {
+      assert.strictEqual(ipc.invoke('chromeWebstore.test', e, value), undefined);
+      const sync = { ...e }; ipc.emit('chrome.test', sync, value); assert.strictEqual(sync.returnValue, null);
+    }
+    assert.strictEqual(ran, 0);
+    assert.strictEqual(ipc.invoke('chromeWebstore.test', event, { a: 1 }), 'ok');
+    const sync = { ...event }; ipc.emit('chrome.test', sync, 'small'); assert.strictEqual(sync.returnValue, 'ok');
+    assert.strictEqual(ran, 2);
+  } finally { console.warn = silence; }
+});
+
+test('open channels count binary backing storage, Maps, Sets and nested collection depth', () => {
+  const { ipc } = setup();
+  const e = ev('webview', 'https://example.test/');
+  const silence = console.warn; console.warn = () => {};
+  try {
+    const large = new ArrayBuffer(3 * 1024 * 1024);
+    const huge = 'x'.repeat(2 * 1024 * 1024);
+    let deep = new Set(); for (let i = 0; i < 70; i++) deep = new Set([deep]);
+    for (const bad of [large, new Uint8Array(large, 0, 1), new Map([[huge, 1]]), new Set([huge]), deep]) {
+      assert.throws(() => ipc.invoke('crx-msg', e, bad), /Not allowed/);
+    }
+    assert.strictEqual(ipc.invoke('crx-msg', e, new Map([['a', new Set([1, 2])]])), 'ext');
+    assert.strictEqual(ipc.invoke('crx-msg', e, new ArrayBuffer(16)), 'ext');
+  } finally { console.warn = silence; }
+});

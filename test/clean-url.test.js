@@ -30,3 +30,9 @@ test('a cleaned address has nothing left to clean (no redirect loop)', () => {
   assert.strictEqual(once, 'https://example.com/?a=1');
   assert.strictEqual(cleanNavigation(once), '');
 });
+
+test('query-like fragments are untouched; genuine queries still get cleaned', () => {
+  assert.strictEqual(cleanNavigation('https://example.com/#/route?fbclid=1&x=2'), '');
+  assert.strictEqual(cleanNavigation('https://example.com/#?gclid=1'), '');
+  assert.strictEqual(cleanNavigation('https://example.com/?fbclid=1#/route?gclid=2'), 'https://example.com/#/route?gclid=2');
+});
