@@ -16,3 +16,6 @@ The experimental main-process native-tab host owns native page views per window,
 5. Test the Oto UI on Windows and Linux, including GPU rendering and focus/overlays. Do not remove the old engine until parity is established. Use a separate development branch, not main or an automatic release.
 
 This is not a new release, and the old engine is unchanged. The architecture choice is provisional until the security and UX parity gates pass.
+
+## CI correction
+Run 49668586230 rejected the native host's explicit `nodeIntegrationInSubFrames: true` preference. The experimental host now keeps it false and tests that explicitly; no existing security assertion is relaxed. Full frame-level Shield/preload parity must be independently designed and tested before production integration. This does not resolve the legacy webview popup release gate.

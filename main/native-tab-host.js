@@ -21,7 +21,7 @@ function createNativeTabHost({ host, WebContentsView, prepare }) {
     if (typeof id !== 'string' || !id || tabs.has(id) || !ses) throw new Error('invalid or duplicate native tab');
     const view = new WebContentsView({ webPreferences: {
       session: ses, sandbox: true, contextIsolation: true, nodeIntegration: false,
-      webviewTag: false, nodeIntegrationInSubFrames: true,
+      webviewTag: false, nodeIntegrationInSubFrames: false,
     } });
     const wc = view.webContents, entry = { view, wc };
     try {

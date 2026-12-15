@@ -35,7 +35,7 @@ test('native tabs have fixed secure preferences and retain their assigned sessio
   assert.equal(calls[0][1].id, 'one');
   const prefs = f.made[0].options.webPreferences;
   assert.equal(prefs.sandbox, true); assert.equal(prefs.contextIsolation, true);
-  assert.equal(prefs.nodeIntegration, false); assert.equal(prefs.webviewTag, false);
+  assert.equal(prefs.nodeIntegration, false); assert.equal(prefs.nodeIntegrationInSubFrames, false); assert.equal(prefs.webviewTag, false);
   assert.deepEqual(one.popup(), { action: 'deny' });
   assert.throws(() => f.manager.create('one', b));
   f.manager.dispose();
