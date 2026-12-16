@@ -477,9 +477,34 @@ const PAGE_BG_CHECK = `(() => {
   return own(document.documentElement) || own(document.body);
 })()`;
 function pageBackdrop(el) {
-  const check = () => { try { el.executeJavaScript(PAGE_BG_CHECK).then((own) => el.classList.toggle('plain', own !== true), () => el.classList.add('plain')); } catch { el.classList.add('plain'); } };
-  el.addEventListener('dom-ready', check);
-  el.addEventListener('did-finish-load', check);
+  let seq = 0;
+  el.dataset.backdropProbe = 'loading';
+  el.addEventListener('did-start-navigation', (e) => {
+    if (!e.isMainFrame || e.isInPlace) return;
+    ++seq; // invalidate probes from the previous document
+    el.classList.remove('plain');
+    el.dataset.backdropProbe = 'loading';
+  });
+  const check = (final) => {
+    const id = ++seq;
+    el.dataset.backdropProbe = 'checking';
+    const failed = () => {
+      if (id !== seq) return;
+      // A rejected probe is not evidence that the document needs white.
+      // Keep the last successful classification (or the theme's backdrop).
+      el.dataset.backdropProbe = final ? 'failed' : 'loading';
+    };
+    try {
+      el.executeJavaScript(PAGE_BG_CHECK).then((own) => {
+        if (id !== seq) return;
+        if (typeof own !== 'boolean') { failed(); return; }
+        el.classList.toggle('plain', own === false);
+        el.dataset.backdropProbe = final ? 'complete' : 'preview';
+      }, failed);
+    } catch { failed(); }
+  };
+  el.addEventListener('dom-ready', () => check(false));
+  el.addEventListener('did-finish-load', () => check(true));
 }
 
 function destroyView(id) {
