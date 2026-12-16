@@ -91,13 +91,14 @@ function housekeeping() {
   // Memory saver: put background tabs to sleep.
   const idle = UNLOAD_AFTER[S.settings.unloadAfter];
   if (idle) {
+    let changed = false;
     for (const [id, v] of V) {
       const t = tabById(id);
-      if (!t || isActiveAnywhere(id) || mediaBusy(id, v)) continue;
+      if (!t || isActiveAnywhere(id) || mediaBusy(id, v) || v.loading || v.crashed || !v.ready) continue;
       const since = v.hiddenAt || t.lastActive || now;
-      if (now - since > idle) destroyView(id);
+      if (now - since > idle) { destroyView(id); changed = true; }
     }
-    render();
+    if (changed) render();
   }
 }
 
@@ -136,17 +137,21 @@ function freezeTick() {
   if (!ttl) return;
   const now = Date.now();
   for (const [id, v] of V) {
-    if (v.frozen || !v.ready || !v.wcId || mediaBusy(id, v) || v.loading || isActiveAnywhere(id)) continue;
+    if (v.frozen || v.crashed || !v.ready || !v.wcId || mediaBusy(id, v) || v.loading || isActiveAnywhere(id)) continue;
     const t = tabById(id);
     const since = v.hiddenAt || (t && t.lastActive);
     if (!since || now - since < ttl) continue;
     v.frozen = true;
-    oto.freezeTab(v.wcId, true).then((ok) => { if (!ok) v.frozen = false; render(); });
+    oto.freezeTab(v.wcId, true).then((ok) => {
+      if (V.get(id) !== v) return;
+      if (!ok) v.frozen = false;
+      render();
+    }, () => { if (V.get(id) === v) { v.frozen = false; render(); } });
   }
 }
 function thawView(v) {
   v.frozen = false;
-  if (v.wcId) oto.freezeTab(v.wcId, false);
+  if (v.wcId) oto.freezeTab(v.wcId, false).catch(() => {});
 }
 function thawAll() { for (const v of V.values()) if (v.frozen) thawView(v); render(); }
 
@@ -774,14 +779,19 @@ const PAGE_RENDER = {
         // (1.9.10) what the graphics card is used for right now, and hardware video decoding on Linux
         (() => {
           const out = h('small', { class: 'gpu-line' }, 'Checking…');
-          const word = (v) => (/^enabled/.test(v) ? 'graphics card' : v ? 'processor' : '?');
-          Promise.resolve(typeof oto.gpuStatus === 'function' ? oto.gpuStatus() : null).then((g) => {
-            if (!g) { out.textContent = ''; return; }
-            out.textContent = `${g.card ? `${g.card} card. ` : ''}Drawing pages: ${word(g.raster2)}. Showing the window: ${word(g.compositing)}. Decoding video: ${word(g.video)}.`;
-          }).catch(() => { out.textContent = ''; });
-          return h('div', { class: 'set-row' }, h('div', { class: 'lbl' }, h('span', {}, 'Graphics right now'), out));
+          const show = () => Promise.resolve(typeof oto.gpuStatus === 'function' ? oto.gpuStatus() : null).then((g) => {
+            if (!g || !g.labels) { out.textContent = 'Graphics status unavailable.'; return; }
+            if (!g.ready) { out.textContent = 'Waiting for Chromium graphics information…'; }
+            else {
+              const l = g.labels;
+              out.textContent = `${g.card ? `${g.card} active adapter. ` : ''}${g.software === true ? 'Software rendering reported. ' : ''}Pages: ${l.raster}. Compositing: ${l.compositing}. Video decode: ${l.video}. Video encode: ${l.encode}. WebGL: ${l.webgl}. WebGL 2: ${l.webgl2}.`;
+            }
+            if (g.crashes) out.textContent += ` Graphics process interruptions this session: ${g.crashes}.`;
+          }).catch(() => { out.textContent = 'Graphics status unavailable.'; });
+          show();
+          return h('div', { class: 'set-row' }, h('div', { class: 'lbl' }, h('span', {}, 'Graphics right now'), out), h('button', { class: 'btn sm', onclick: show }, 'Refresh'));
         })(),
-        INFO.platform === 'linux' ? row('Hardware video decoding (Linux, test)', 'Decodes video on your graphics card instead of the processor: much less work on YouTube. Needs your card’s VA-API driver (for NVIDIA: nvidia-vaapi-driver). If videos go black or green, turn it off again.', sw(st.hwVideo === true, (on) => { setPref('hwVideo', on); needsRestart = true; renderSettings(); })) : null,
+        INFO.platform === 'linux' ? row('Hardware video decoding (Linux, test)', 'Requests hardware video decoding where Chromium and your VA-API driver support it. Driver safety checks remain enabled. If videos go black or green, turn it off again.', sw(st.hwVideo === true, (on) => { setPref('hwVideo', on); needsRestart = true; renderSettings(); })) : null,
         row('Smooth scrolling', 'Off makes scrolling snap instantly and uses slightly less CPU.', sw(st.smoothScroll !== false, (on) => { setPref('smoothScroll', on); needsRestart = true; })),
         needsRestart ? h('div', { class: 'restart-bar' }, h('span', {}, 'Restart Oto to apply these changes.'), h('button', { class: 'btn primary', onclick: () => { save(); const r = oto.saveStateSync(persistable()); if (r && r.ok === false) { toast('Oto couldn’t save your settings to disk, so it didn’t restart (your changes would be lost). Free some space and try again.', { icon: 'x', timeout: 6000 }); return; } oto.relaunch(); } }, 'Restart now')) : null),
       section('Task manager', tm),

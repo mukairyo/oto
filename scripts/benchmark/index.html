@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Oto Foundation · Local comparison</title>
+<style>body{font:16px system-ui;max-width:760px;margin:48px auto;padding:0 20px;background:#141518;color:#eee}button,input,textarea{font:inherit;padding:8px;margin:4px}textarea{width:95%;height:230px}#stage{height:160px;overflow:hidden;border:1px solid #555;position:relative}#stage i{position:absolute;width:18px;height:18px;background:#a5a9ee;border-radius:4px}</style>
+<h1>Browser comparison</h1>
+<p>Keep this tab visible and the window in front. Close other tabs and applications. Run five times in each browser under the same power, display and privacy settings. Results are local and synthetic, not Speedometer scores.</p>
+<label>Browser and exact version <input id="browser" maxlength="100" placeholder="Oto / Chrome version"></label><br>
+<label>Test configuration <input id="config" maxlength="200" placeholder="GPU, Shield, power mode"></label><br>
+<button id="run">Run benchmark</button> <span id="status" role="status">Ready</span>
+<div id="stage" aria-hidden="true"></div>
+<p>Copy the JSON report and save it locally as a .json file.</p>
+<textarea id="report" readonly aria-label="Benchmark report"></textarea>
+<script src="/bench.js"></script>
+</html>

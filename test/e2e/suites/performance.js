@@ -8,14 +8,22 @@ const ms = (n) => `${n.toFixed(1)} ms`;
 module.exports = async (t) => {
   // opening a page (local test site, so this is Oto's own overhead plus Chromium)
   const opens = [];
+  let loaded = 0;
   for (let i = 0; i < 5; i++) {
     const t0 = Date.now();
     await t.js(`(openUrl('http://fine.site/?p=${i}', { newTabForce: true }), 1)`);
-    while (Date.now() - t0 < 10000) { if (await t.js("(() => { const v = V.get(activeTab().id); return !!(v && v.wv && v.wv.getURL().includes('fine.site') && !v.wv.isLoading()); })()")) break; await t.sleep(20); }
+    const expected = 'http://fine.site/?p=' + i;
+    while (Date.now() - t0 < 10000) {
+      if (await t.js(`(() => { const v = V.get(activeTab().id); return !!(v && v.ready && v.wv && v.wv.getURL() === ${JSON.stringify(expected)} && !v.wv.isLoading()); })()`)) { loaded++; break; }
+      await t.sleep(20);
+    }
     opens.push(Date.now() - t0);
   }
-  t.check('opening a page stays fast (median under 2 s)', median(opens) < 2000, `median ${ms(median(opens))}, all: ${opens.join(', ')} ms`);
+  t.check('opening a page stays fast (median under 2 s)', loaded === 5 && median(opens) < 2000, `median ${ms(median(opens))}, all: ${opens.join(', ')} ms`);
 
+  // Report actual feature status even on virtual runners; do not claim a physical GPU is available.
+  const graphics = await t.js('oto.gpuStatus()');
+  t.check('graphics diagnostics return feature labels without exposing raw driver data', !!(graphics && graphics.labels && typeof graphics.labels.webgl === 'string' && typeof graphics.crashes === 'number'), JSON.stringify(graphics && { ready: graphics.ready, card: graphics.card, software: graphics.software, hardware: graphics.hardware, labels: graphics.labels, crashes: graphics.crashes }));
   // saving tabs and history the way Oto does (flushed to disk), on this machine's real disk, with a big profile
   const store = require(path.join(__dirname, '..', '..', '..', 'main', 'store.js'))((n) => path.join(app.getPath('userData'), n));
   const big = {

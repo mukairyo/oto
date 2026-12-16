@@ -1,0 +1,73 @@
+# Candidate package checks only: no release publication, production signing credentials or repository writes.
+name: Foundation candidate packages
+on:
+  push:
+    branches: [foundation/1.9.22-engine]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  packages:
+    if: github.ref == 'refs/heads/foundation/1.9.22-engine'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      OTO_VERSION: '1.9.22'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 22
+          cache: npm
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update -q && sudo apt-get install -y -q libarchive-tools xvfb
+      - name: Install exact audited candidate
+        shell: bash
+        run: n=0; until npm ci && node -e "require('fs').accessSync(require('electron'))"; do n=$((n+1)); [ $n -ge 5 ] && exit 1; sleep $((n*30)); done
+      - run: npm audit --omit=dev --audit-level=high
+      - run: npm audit --audit-level=high
+      - name: Prepare Windows Tor bundle (signature checked)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: n=0; until node scripts/fetch-tor.js; do n=$((n+1)); [ $n -ge 3 ] && exit 1; sleep $((n*20)); done
+      - name: Build Windows NSIS installer with disposable CI signing keys (no publish)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/build-windows-candidate.ps1
+      - name: Verify Windows update metadata and Tor bundle
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          node scripts/check-candidate-artifacts.js win
+          t=dist/win-unpacked/resources/tor
+          test -f "$t/tor/tor.exe" && test -f "$t/data/geoip" && test -f "$t/licenses/tor-LICENSE.txt" && test -f "$t/VERSION.json"
+          v=$("$t/tor/tor.exe" --version); echo "$v"; echo "$v" | grep -q '^Tor version'
+      - name: Build Linux AppImage and Arch package (no publish)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: n=0; until npx electron-builder --linux AppImage pacman --x64 --publish never "-c.electronDist=$(node -p "require('path').dirname(require('electron'))")"; do n=$((n+1)); [ $n -ge 3 ] && exit 1; rm -rf dist; sleep 30; done
+      - name: Verify Linux update metadata and Arch package
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          node scripts/check-candidate-artifacts.js linux
+          a="dist/Oto-$OTO_VERSION.pacman"
+          bsdtar -xOf "$a" .PKGINFO | tee /dev/stderr | grep -q '^arch = x86_64'
+          bsdtar -tf "$a" | grep -qx 'opt/Oto/resources/package-type'
+          bsdtar -xOf "$a" usr/share/applications/oto.desktop | grep -q 'WebBrowser'
+      - name: Record checksums and SBOM
+        shell: bash
+        run: |
+          npm sbom --sbom-format cyclonedx --omit dev --package-lock-only > dist/oto-sbom.cdx.json
+          cd dist
+          if [ "$RUNNER_OS" = Windows ]; then
+            sha256sum "Oto-Setup-$OTO_VERSION.exe" "Oto-Setup-$OTO_VERSION.exe.blockmap" latest.yml oto-sbom.cdx.json > SHA256SUMS.txt
+          else
+            sha256sum "Oto-$OTO_VERSION.AppImage" "Oto-$OTO_VERSION.pacman" latest-linux.yml oto-sbom.cdx.json > SHA256SUMS.txt
+          fi
+          cat SHA256SUMS.txt

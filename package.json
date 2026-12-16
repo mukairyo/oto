@@ -1,7 +1,7 @@
 {
   "name": "oto",
   "productName": "Oto",
-  "version": "1.9.2101",
+  "version": "1.9.2200",
   "description": "Oto — a calm, minimal browser for Windows.",
   "homepage": "https://github.com/mukairyo/oto",
   "main": "main.js",
@@ -24,11 +24,21 @@
     "qrcode": "^1.5.4"
   },
   "overrides": {
-    "adm-zip": "^0.6.1"
+    "adm-zip": "^0.6.1",
+    "electron-updater": {
+      "semver": "7.8.6"
+    },
+    "app-builder-lib": {
+      "semver": "7.8.6"
+    },
+    "@electron/rebuild": {
+      "node-gyp": "13.2.0"
+    },
+    "tar": "8.1.9"
   },
   "devDependencies": {
     "electron": "github:castlabs/electron-releases#v45.5.0+wvcus",
-    "electron-builder": "^26.18.0"
+    "electron-builder": "27.0.0-alpha.17"
   },
   "build": {
     "appId": "com.ryo.oto",
@@ -38,22 +48,6 @@
       "output": "dist",
       "buildResources": "build"
     },
-    "files": [
-      "main.js",
-      "account.js",
-      "preload.js",
-      "preload.bundle.js",
-      "page-preload.js",
-      "blocklist.js",
-      "trackers.js",
-      "main/**/*",
-      "src/**/*",
-      "vendor-ubol/**/*",
-      "vendor-ghostery/**/*",
-      "build/icon.png",
-      "package.json",
-      "CHANGELOG.md"
-    ],
     "win": {
       "target": [
         {
@@ -70,15 +64,17 @@
         }
       ],
       "icon": "build/icon.ico",
-      "extraResources": [
-        {
-          "from": "vendor-tor",
-          "to": "tor",
-          "filter": [
-            "**/*"
-          ]
-        }
-      ]
+      "fileOptions": {
+        "extraResources": [
+          {
+            "from": "vendor-tor",
+            "to": "tor",
+            "filter": [
+              "**/*"
+            ]
+          }
+        ]
+      }
     },
     "nsis": {
       "oneClick": false,
@@ -172,9 +168,6 @@
         "releaseType": "release"
       }
     ],
-    "electronDownload": {
-      "mirror": "https://github.com/castlabs/electron-releases/releases/download/"
-    },
     "afterSign": "build/vmp-sign.js",
     "electronFuses": {
       "runAsNode": false,
@@ -183,7 +176,31 @@
       "enableNodeCliInspectArguments": false,
       "enableEmbeddedAsarIntegrityValidation": true,
       "onlyLoadAppFromAsar": true
+    },
+    "electronGet": {
+      "mirrorOptions": {
+        "mirror": "https://github.com/castlabs/electron-releases/releases/download/"
+      }
+    },
+    "electronUpdaterCompatibility": ">=6.8",
+    "fileOptions": {
+      "files": [
+        "main.js",
+        "account.js",
+        "preload.js",
+        "preload.bundle.js",
+        "page-preload.js",
+        "blocklist.js",
+        "trackers.js",
+        "main/**/*",
+        "src/**/*",
+        "vendor-ubol/**/*",
+        "vendor-ghostery/**/*",
+        "build/icon.png",
+        "package.json",
+        "CHANGELOG.md"
+      ]
     }
   },
-  "otoVersion": "1.9.21.1"
+  "otoVersion": "1.9.22"
 }

@@ -3,10 +3,32 @@
 What's new and what got fixed in each version of Oto. Oto updates itself — you'll see
 "Oto x.y.z is ready — Restart" a few seconds after opening it when a new version is out.
 
+## 1.9.22 — Foundation
+
+A reliability, compatibility and security update for Oto's existing Chromium-based browser. The interface and Spaces remain Oto's own.
+
+**Performance and reliability**
+- Reduce main-thread work during large profile saves and improve tab lifecycle handling.
+- Preserve active split panes, loading tabs and background media when saving resources.
+- Report actual Chromium graphics capabilities and software fallback; keep GPU driver safety checks.
+- Improve simultaneous downloads across Spaces, including unique transfer IDs and destination reservations.
+
+**Compatibility and security**
+- Fix authentication popups losing their opener when an HTTPS upgrade falls back to HTTP. Keep the existing certificate checks and strict cross-origin messaging rules.
+- Keep extension-created tabs in their permitted browsing session, without mixing separate Space logins.
+- Integrate the IPC size/depth limits, URL cleanup and backend access-test hardening from 1.9.21.1.
+- Update the two remaining vulnerable semver 7.x dependency instances to 7.8.6 (GHSA-rfgr-cjwv-66j6) and upgrade the build-only archive toolchain. The tested dependency set reports zero known npm vulnerabilities; the stable updater remains on 6.8.11.
+
+The native tab engine remains a separate experiment, not part of this release. Local benchmarks are available in the repository; no claim of measured Chrome performance parity is made.
+
 ## 1.9.21.1 — 2026-12-04
 
 **Security**
-- Updated Oto's engine to Electron 45.5.0 (Chromium 156.0.8078.109) with the latest security fixes from Chrome. This update was made automatically.
+- Updated Oto's engine to Electron 45.5.0 (Chromium 156.0.8078.109) with security fixes from Chrome.
+- Chrome Web Store IPC messages now enforce the same size and nesting limits as other open channels.
+- IPC limits account for binary backing storage, Maps and Sets, and bound pending traversal work.
+- Tracker cleanup preserves hash-based navigation routes containing query-like fragments.
+- Backend access tests restrict mutation probes to dedicated fixtures and no longer treat unrelated insert errors as proof of access denial.
 
 ## 1.9.21 — Stronger dangerous-site protection
 

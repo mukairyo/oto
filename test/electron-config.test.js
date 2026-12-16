@@ -62,7 +62,17 @@ test('the sandboxed preload bundle is up to date with preload.js and needs only 
   try { assert.strictEqual(build(), read('preload.bundle.js'), 'CRLF input gives the same bundle'); } finally { fsm.readFileSync = orig; }
   const reqs = [...read('preload.bundle.js').matchAll(/require\((["'])([^"']+)\1\)/g)].map((m) => m[2]);
   assert.deepStrictEqual([...new Set(reqs)], ['electron'], 'a sandboxed preload can only require electron');
-  assert.ok(JSON.parse(read('package.json')).build.files.includes('preload.bundle.js'), 'packaged');
+  const config = JSON.parse(read('package.json')).build;
+  const files = config.fileOptions ? config.fileOptions.files : config.files;
+  assert.ok(Array.isArray(files) && files.includes('preload.bundle.js'), 'packaged');
+  // v27's new schema must not change the intended shipped assets or updater format.
+  if (config.fileOptions) {
+    assert.equal(config.electronUpdaterCompatibility, '>=6.8');
+    assert.equal(config.electronGet.mirrorOptions.mirror, 'https://github.com/castlabs/electron-releases/releases/download/');
+    assert.notEqual(config.electronGet.unsafelyDisableChecksums, true);
+    assert.deepStrictEqual(config.win.fileOptions.extraResources, [{ from: 'vendor-tor', to: 'tor', filter: ['**/*'] }]);
+    for (const entry of ['main.js', 'account.js', 'page-preload.js', 'main/**/*', 'src/**/*', 'vendor-ubol/**/*', 'vendor-ghostery/**/*']) assert.ok(files.includes(entry), entry);
+  }
 });
 
 test('every web page (webview) is forced into the sandbox with no preload and no Node', () => {

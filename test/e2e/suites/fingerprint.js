@@ -9,9 +9,26 @@ const path = require('path');
 const { webContents } = require('electron');
 const SESSION_FILE = path.join(path.dirname(process.env.OTO_E2E_OUT || path.join(require('os').tmpdir(), 'x')), path.basename(process.env.OTO_E2E_OUT || 'oto-e2e-x-0.json').replace(/^oto-e2e-[a-z0-9]+-/, 'oto-e2e-fpsession-'));
 module.exports = async (t) => {
-  const read = async (url) => { await t.open(url, 7000); return JSON.parse((await t.page('JSON.stringify(window.__res)')) || 'null'); };
+  // The fixture awaits canvas/audio, nested workers and an embedded frame. On a
+  // busy Windows runner it may still be collecting data after a fixed 7 seconds.
+  // Wait for the actual result, but fail closed if it never arrives.
+  let lastRead = '';
+  const waitRead = async (url) => {
+    const deadline = Date.now() + 20000;
+    let value = null;
+    do {
+      try {
+        const sample = JSON.parse((await t.page('JSON.stringify({ url: location.href, ready: document.readyState, result: window.__res || null })')) || 'null');
+        lastRead = JSON.stringify({ expected: url, actual: sample && sample.url, ready: sample && sample.ready, result: !!(sample && sample.result) });
+        if (sample && sample.url === url && sample.result) { value = sample.result; break; }
+      } catch (e) { lastRead = String(e && e.message).slice(0, 180); }
+      await t.sleep(250);
+    } while (Date.now() < deadline);
+    return value;
+  };
+  const read = async (url) => { await t.open(url, 7000); return waitRead(url); };
   const a1 = await read('http://fp.site/'), b = await read('http://fp2.site/'), a2 = await read('http://fp.site/');
-  t.check('the test page produced readings', !!(a1 && a1.page && b && b.page && a2 && a2.page), JSON.stringify(a1).slice(0, 300));
+  t.check('the test page produced readings', !!(a1 && a1.page && b && b.page && a2 && a2.page), JSON.stringify({ a: !!(a1 && a1.page), b: !!(b && b.page), again: !!(a2 && a2.page), lastRead }).slice(0, 300));
   if (!(a1 && a1.page && b && b.page && a2 && a2.page)) return;
   const noisy = ['canvasUrl', 'canvasPixels', 'canvasBlob', 'offscreenPixels', 'offscreenBlob', 'audioData', 'audioCopy', ...(a1.page.webglPixels ? ['webglPixels', 'webglUrl'] : [])];
   const show = (o) => noisy.map((k) => `${k}=${o[k]}`).join(' ');
@@ -58,7 +75,7 @@ module.exports = async (t) => {
   const froze = await t.js(`oto.freezeTab(${tabWc}, true)`), thawed = await t.js(`oto.freezeTab(${tabWc}, false)`);
   tabC.openDevTools({ mode: 'detach' }); await t.sleep(1500);
   await t.page('location.reload()'); await t.sleep(7000);
-  const after = JSON.parse((await t.page('JSON.stringify(window.__res)')) || 'null');
+  const after = await waitRead('http://fp.site/');
   try { tabC.closeDevTools(); } catch {}
   t.check('full-page screenshot, freezing a tab and DevTools still work, and workers stay protected after them', shot > 1000 && froze === true && thawed === true && tabC.debugger.isAttached() && !!(after && after.page.worker) && after.page.worker.offscreenPixels === a1.page.offscreenPixels, `screenshot ${shot} chars, freeze ${froze}/${thawed}, connected ${tabC.debugger.isAttached()}, worker ${after && after.page.worker && after.page.worker.offscreenPixels} / page ${a1.page.offscreenPixels}`);
   // (service workers only exist on secure pages: localhost counts as one)
