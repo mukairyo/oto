@@ -28,11 +28,10 @@ jobs:
       - run: npm run lint
       - name: Known vulnerabilities in what Oto ships
         run: npm audit --omit=dev --audit-level=high
-      # Full dependency report includes build tooling; preserve the existing
-      # production vulnerability gate above. Review these findings before release.
+      # Build dependencies are part of the release supply chain. Keep this
+      # separate from the shipped-package gate; a high finding blocks readiness.
       - name: Full dependency audit (including build tools)
         if: always()
-        continue-on-error: true
         run: npm audit --audit-level=high
 
   # End-to-end: starts the real Oto (Electron) against local test sites and checks isolation, private windows, Spaces,
