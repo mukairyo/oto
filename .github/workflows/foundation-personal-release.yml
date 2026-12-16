@@ -1,0 +1,62 @@
+# One-time, owner-requested draft release of the EXACT previously validated artifacts.
+# Never publish this as a stable release or feed it to the auto-updater.
+name: Foundation personal release (draft)
+on:
+  push:
+    branches: [foundation/personal-build]
+    paths: ['.github/workflows/foundation-personal-release.yml']
+permissions:
+  contents: read
+jobs:
+  draft:
+    if: github.ref == 'refs/heads/foundation/personal-build' && github.repository == 'mukairyo/oto'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SOURCE_SHA: '122711147711f28e91afa230cd7273a6de9ab334'
+      SOURCE_RUN: '49843508400'
+      RELEASE_TAG: 'personal-foundation-1.9.22'
+    steps:
+      # No checkout, npm execution, third-party actions, or signing secrets.
+      - name: Verify the exact successful personal build and download original ZIPs
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" > run.json
+          jq -e --arg sha "$SOURCE_SHA" '.status == "completed" and .conclusion == "success" and .head_sha == $sha and .head_branch == "foundation/personal-build"' run.json >/dev/null
+          mkdir downloads
+          get_artifact() {
+            local id="$1" name="$2" digest="$3"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" > metadata.json
+            jq -e --arg sha "$SOURCE_SHA" --arg name "$name" --arg digest "sha256:$digest" --argjson run "$SOURCE_RUN" '.name == $name and .expired == false and .digest == $digest and .workflow_run.id == $run and .workflow_run.head_sha == $sha' metadata.json >/dev/null
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "downloads/$name.zip"
+            printf '%s  %s\n' "$digest" "downloads/$name.zip" | sha256sum --check
+          }
+          get_artifact 17022534284 Oto-Foundation-1.9.22-Windows-personal c3996086f5f14b3810948c84aa9829fe07b17a44963cdcd9d497baecb7ad6617
+          get_artifact 17023816627 Oto-Foundation-1.9.22-Linux-personal e4854b34e00665fc7d9f158627fda8a2dae504eee82116fab38d44955c190321
+          (cd downloads && sha256sum *.zip > SHA256SUMS.txt)
+      - name: Create a private-to-collaborators draft prerelease with verified downloads
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "A release with this tag already exists; refusing to replace it."
+            exit 1
+          fi
+          cat > notes.md <<'EOF'
+          ## Oto 1.9.22 Foundation — personal evaluation
+          This draft contains the exact manually downloaded Windows and Linux packages from successful personal build 49843508400 (source 122711147711f28e91afa230cd7273a6de9ab334). Foundation and personal CI together passed 13/13 jobs; Windows 459/459, Linux 457/457, 321 unit tests passed with one skip, both dependency audits reported zero vulnerabilities.
+          
+          - Windows: extract the entire ZIP into a new folder and run Oto/Oto.exe. This is not a production-signed installer. Do not disable Windows security. Keep the existing installation and back up your profile; use a separate test profile.
+          - Linux: extract and manually use the AppImage or pacman package.
+          - SHA256SUMS.txt covers the exact ZIPs. Each ZIP also includes its own file checksums and SBOM.
+          
+          Manual testing only. No latest.yml, automatic update feed, production signing claim or public stable release. Do not publish this draft as stable. The draft is visible to repository collaborators with appropriate access; publishing would make it public because the repository is public.
+          EOF
+          gh release create "$RELEASE_TAG" downloads/*.zip downloads/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" --draft --prerelease --latest=false --title "Oto 1.9.22 Foundation — Personal" --notes-file notes.md
+          gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,assets,url --jq '. | {isDraft,isPrerelease,url,assets:[.assets[].name]}' > draft.json
+          jq -e '.isDraft and .isPrerelease and (.assets | sort == ["Oto-Foundation-1.9.22-Linux-personal.zip","Oto-Foundation-1.9.22-Windows-personal.zip","SHA256SUMS.txt"])' draft.json >/dev/null
+          cat draft.json
