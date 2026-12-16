@@ -1,4 +1,4 @@
-# Candidate package checks only: no release publication, signing credentials or repository writes.
+# Candidate package checks only: no release publication, production signing credentials or repository writes.
 name: Foundation candidate packages
 on:
   push:
@@ -35,10 +35,10 @@ jobs:
         if: runner.os == 'Windows'
         shell: bash
         run: n=0; until node scripts/fetch-tor.js; do n=$((n+1)); [ $n -ge 3 ] && exit 1; sleep $((n*20)); done
-      - name: Build Windows NSIS installer (no publish)
+      - name: Build Windows NSIS installer with disposable CI signing keys (no publish)
         if: runner.os == 'Windows'
-        shell: bash
-        run: n=0; until npx electron-builder --win nsis --x64 --publish never "-c.electronDist=$(node -p "require('path').dirname(require('electron'))")"; do n=$((n+1)); [ $n -ge 3 ] && exit 1; rm -rf dist; sleep 30; done
+        shell: pwsh
+        run: ./scripts/build-windows-candidate.ps1
       - name: Verify Windows update metadata and Tor bundle
         if: runner.os == 'Windows'
         shell: bash
