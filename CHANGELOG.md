@@ -17,7 +17,7 @@ A reliability, compatibility and security update for Oto's existing Chromium-bas
 - Fix authentication popups losing their opener when an HTTPS upgrade falls back to HTTP. Keep the existing certificate checks and strict cross-origin messaging rules.
 - Keep extension-created tabs in their permitted browsing session, without mixing separate Space logins.
 - Integrate the IPC size/depth limits, URL cleanup and backend access-test hardening from 1.9.21.1.
-- Update the two remaining vulnerable semver 7.x dependency instances to 7.8.6 (GHSA-rfgr-cjwv-66j6), pending installation and audit confirmation.
+- Update the two remaining vulnerable semver 7.x dependency instances to 7.8.6 (GHSA-rfgr-cjwv-66j6) and upgrade the build-only archive toolchain. The tested dependency set reports zero known npm vulnerabilities; the stable updater remains on 6.8.11.
 
 The native tab engine remains a separate experiment, not part of this release. Local benchmarks are available in the repository; no claim of measured Chrome performance parity is made.
 

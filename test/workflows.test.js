@@ -26,7 +26,7 @@ test('every workflow declares its permissions, read-only unless a job needs more
 test('release: tests before building, verification after publishing, and only the release job can publish', () => {
   const rel = flows.find(([f]) => f === 'release.yml')[1];
   const build = rel.indexOf('electron-builder --win');
-  for (const step of ['npm test', 'npm run lint', 'npm audit --omit=dev --audit-level=high', 'npm run test:e2e']) {
+  for (const step of ['npm test', 'npm run lint', 'npm audit --omit=dev --audit-level=high', 'npm audit --audit-level=high', 'npm run test:e2e']) {
     assert.ok(rel.indexOf(step) > 0 && rel.indexOf(step) < build, `${step} runs before the installer is built`);
   }
   assert.doesNotMatch(rel, /continue-on-error:\s*true/, 'no check is allowed to fail quietly');
@@ -47,5 +47,6 @@ test('every push runs the end-to-end tests on Linux and Windows, and nothing is 
   assert.match(ci, /e2e-linux:[\s\S]*npm run test:e2e/);
   assert.match(ci.slice(ci.indexOf('windows-build:')), /npm run test:e2e/);
   assert.match(ci, /npm audit --omit=dev --audit-level=high/);
+  assert.match(ci, /npm audit --audit-level=high/);
   assert.doesNotMatch(ci, /continue-on-error:\s*true/);
 });
