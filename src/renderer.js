@@ -454,16 +454,21 @@ function shortcutFor(q) {
 function ensureView(tab) {
   let v = V.get(tab.id);
   if (v) return v;
-  const el = document.createElement('webview');
-  el.setAttribute('partition', typeof v1PartitionFor === 'function' ? v1PartitionFor(tab) : 'persist:oto');
-  el.setAttribute('allowpopups', '');
-  el.setAttribute('plugins', '');
-  el.setAttribute('src', tab.url);
+  const partition = typeof v1PartitionFor === 'function' ? v1PartitionFor(tab) : 'persist:oto';
+  const native = nativeTabEligible(tab.url, partition);
+  const el = native ? createNativeTabElement(tab, partition) : document.createElement('webview');
+  if (!native) {
+    el.setAttribute('partition', partition);
+    el.setAttribute('allowpopups', '');
+    el.setAttribute('plugins', '');
+    el.setAttribute('src', tab.url);
+  }
   v = { wv: el, loading: true, ready: false, blocked: 0, error: null, wcId: null, audible: false, muted: false, zoom: 1 };
   V.set(tab.id, v);
-  pageBackdrop(el);
+  if (!native) pageBackdrop(el);
   bindView(tab, v);
   $('#views').append(el);
+  if (native) el.startNative();
   return v;
 }
 
@@ -510,7 +515,7 @@ function bindView(tab, v) {
 
   el.addEventListener('did-attach', () => mapWebContents(tab, v));
   extrasBindView(tab, v);
-  pwBindView(tab, v);
+  if (!el.isNativeTab) pwBindView(tab, v);
   el.addEventListener('dom-ready', () => {
     v.ready = true; mapWebContents(tab, v);
     applyBoosts(tab, v);
@@ -601,7 +606,7 @@ function loadIn(tab, url) {
   const v = V.get(tab.id);
   tab.url = url;
   if (!v) return;
-  if (v.crashed) {
+  if (v.crashed || (v.wv.isNativeTab && !nativeTabEligible(url, v1PartitionFor(tab)))) {
     // Recreate only this guest, in its original Space/session. No automatic
     // reload loop or form resubmission; recovery follows explicit navigation.
     destroyView(tab.id);
@@ -612,7 +617,7 @@ function loadIn(tab, url) {
     return;
   }
   v.error = null;
-  if (v.ready) wv(v, (w) => w.loadURL(url).catch(() => {}));
+  if (v.ready || v.wv.isNativeTab) wv(v, (w) => w.loadURL(url).catch(() => {}));
   else v.wv.setAttribute('src', url);
 }
 
@@ -2197,6 +2202,7 @@ function wire() {
   document.body.classList.toggle('os-linux', !!info && info.platform === 'linux');
   INFO = info || {};
   S = migrate(saved);
+  if (INFO.nativeTabsExperimental) initNativeTabs();
   oto.setTheme(S.settings.theme);
   syncMainSettings();
   if (S.settings.startup === 'fresh') {

@@ -56,12 +56,20 @@ function createNativeCommands({ createHost, notify }) {
         if (owner.isDestroyed() || wc.isDestroyed() || host.get(id) !== wc) return;
         try { notify(owner, { event, state: snapshot(id, wc), ...details }); } catch {}
       };
-      for (const event of ['dom-ready', 'did-start-loading', 'did-stop-loading', 'did-navigate', 'did-navigate-in-page', 'page-title-updated', 'media-started-playing', 'media-paused']) wc.on(event, () => publish(event));
+      for (const event of ['dom-ready', 'did-finish-load', 'did-start-loading', 'did-stop-loading', 'page-title-updated', 'media-started-playing', 'media-paused', 'focus', 'enter-html-full-screen', 'leave-html-full-screen']) wc.on(event, () => publish(event));
+      wc.on('did-start-navigation', (e, url, inPlace, main) => {
+        if ((e?.isMainFrame ?? main) === true) publish('did-start-navigation', { url: String(e?.url || url || '').slice(0, 8192), isMainFrame: true, isInPlace: !!(e?.isSameDocument ?? inPlace) });
+      });
+      wc.on('did-navigate', (_e, url, status) => publish('did-navigate', { url: String(url || '').slice(0, 8192), httpResponseCode: status }));
+      wc.on('did-navigate-in-page', (_e, url, main) => { if (main) publish('did-navigate-in-page', { url: String(url || '').slice(0, 8192), isMainFrame: true }); });
+      wc.on('page-favicon-updated', (_e, icons) => publish('page-favicon-updated', { favicons: Array.isArray(icons) ? icons.filter(x => typeof x === 'string').slice(0, 10).map(x => x.slice(0, 8192)) : [] }));
+      wc.on('update-target-url', (_e, url) => publish('update-target-url', { url: String(url || '').slice(0, 8192) }));
       wc.on('did-fail-load', (_e, code, _desc, url, main) => {
         if (main) publish('did-fail-load', { errorCode: code, validatedURL: String(url || '').slice(0, 8192) });
       });
       wc.on('render-process-gone', (_e, details) => publish('render-process-gone', { reason: String(details?.reason || '').slice(0, 40) }));
-      wc.once('destroyed', () => { ids.delete(id); if (!owner.isDestroyed()) { try { notify(owner, { event: 'destroyed', id, wcId: wc.id }); } catch {} } });
+      const wcId = wc.id;
+      wc.once('destroyed', () => { ids.delete(id); if (!owner.isDestroyed()) { try { notify(owner, { event: 'destroyed', id, wcId }); } catch {} } });
       try { return snapshot(id, wc); }
       catch (error) { ids.delete(id); host.close(id); throw error; }
     }

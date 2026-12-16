@@ -1135,6 +1135,7 @@ function setupIPC(ses) {
     version: OTO_VERSION,
     electron: process.versions.electron,
     chrome: process.versions.chrome,
+    nativeTabsExperimental: app.commandLine.hasSwitch('oto-native-tabs'),
     platform: process.platform,
     launchUrl: (() => { const u = launchUrl; launchUrl = null; return u; })(),
     blocking: SH.mode(),
