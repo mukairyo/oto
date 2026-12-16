@@ -1,0 +1,87 @@
+# Oto Foundation — engine reliability
+
+Development branch only; no release version bump until validation. Oto keeps its own interface, Spaces, Shield, sync and themes.
+
+## First changes
+- A renderer crash marks the affected tab as recoverable using Oto's existing error surface. Explicit navigation creates a new guest in the same partition.
+- Debugger commands clean up timeout handles on completion; debugger detach removes old guard listeners to prevent duplicate work after reattachment.
+- The worker fingerprint policy is unchanged.
+
+## Validation gates
+- Linux/Windows unit tests, lint, dependency audit, end-to-end checks and Windows packaging.
+- Real-app crash recovery smoke test: crash one test tab, check another remains usable, retry the crashed tab, and verify private and Space session separation.
+- Compare the same Chrome and Oto runs on the same machine (same Chromium generation where possible): Speedometer, JetStream, MotionMark, cold/warm startup, idle and active RAM/CPU, video dropped frames and battery drain. Record hardware, driver, Shield mode and raw measurements; no claims before results.
+- Real-site matrix: video playback, WebRTC, WebAuthn, login popups, file downloads, extensions, service workers, offline recovery and GPU rendering. Do not weaken sandboxing or bypass authentication provider policies.
+
+## Subsequent work
+Audit existing GPU and video settings, tab lifecycle, extension API gaps and networking. Test Windows and Linux first. Consider a separate WebContentsView migration prototype because Electron documents webview stability limitations; do not replace the production architecture without parity tests. Do not merge unrelated security patches or publish a release from this branch until its dependencies and CI are verified.
+
+## Phase 2 — resource management
+- Serialize freeze/thaw per guest to prevent an outstanding freeze from overtaking a user-triggered thaw.
+- Battery saver uses the normal active-Space, split-view and media exclusions, also preserving pinned, essential, loading and crashed tabs. Removed forced script-based video pauses.
+- Memory housekeeping skips loading/unready/crashed views and only redraws the sidebar if it actually unloaded a view.
+- Added tests for lifecycle request ordering, independent guest queues and battery saver exclusions.
+
+### Phase 1 baseline (CI run 49603553943, commit 7c05c195)
+| Metric | Linux runner | Windows runner |
+| --- | ---: | ---: |
+| Local page open, median of five | 116 ms | 488 ms |
+| Async profile save main-thread cost, median | 1.1 ms | 1.1 ms |
+| IPC round-trip median | 0.6 ms | 0.9 ms |
+| Five-tab process working sets | 2089 MB | 1419 MB |
+| End-to-end checks | 439/439 | 441/441 |
+
+These are CI measurements, not controlled Chrome comparisons. Working sets may include shared memory. GPU utilization, real video frame pacing and battery drain are not yet measured. Existing hardware acceleration defaults are unchanged; no speculative Chromium switches were added.
+
+## Phase 3 — graphics reliability and diagnostics
+- Keep Chromium's default GPU acceleration on Windows and preserve the existing user-controlled Linux video decode option. Remove the opt-in VA-API driver-check bypass; respect explicitly disabled Chromium features and preserve existing feature switches.
+- Graphics status reports canvas/raster, compositing, video decode/encode and WebGL status using Chromium's feature values; distinguishes software, disabled, unavailable and reduced performance. Records abnormal GPU process exits in memory for the current session only.
+- Improve local page benchmark to wait for the exact expected navigation and fail if any page does not finish. CI reports GPU capability without requiring physical hardware.
+- No new forced GPU flags, no automatic changes to Shield or fingerprint protection, no external GPU telemetry. Actual acceleration, frame pacing, dropped frames and power draw still require physical GPU tests (Windows and Linux, NVIDIA/AMD/Intel where possible). Driver-check removal can reduce acceleration on previously unsupported Linux drivers; this is intentional.
+
+## Phase 4 — extension session compatibility (first milestone)
+- Explicitly constrain extension tab registration, selection, context menus and creation acknowledgments to normal browsing guests. Private and isolated Space sessions remain separate.
+- Extension-created tabs go to a normal Space even if an isolated Space is currently selected; background requests do not switch the user's active Space. If no normal Space exists, the request fails rather than mixing cookie jars.
+- Clean up extension tab creation timers on completion and add regression coverage for session ownership and the real Chrome tabs.create API.
+- No new Chrome APIs or authentication-provider bypasses are claimed. Login popup, passkey, cookie and wider site compatibility checks remain outstanding. Electron's partial extension API coverage remains a limit.
+
+## Phase 5 — download reliability (first milestone)
+- Share one download ID sequence across normal and separate-login Space sessions to prevent pause/cancel/resume commands targeting the wrong item.
+- Reserve automatically chosen destination names while transfers are pending, avoiding same-name collisions within the browser even before the file appears on disk. Existing-file checks remain in place; this is not an OS-level exclusive file lock.
+- Avoid retaining rejected downloads in the active item map; capture completion metadata before asynchronous icon lookup because Electron can destroy the item after the done event.
+- Add unit coverage for simultaneous names and a real-browser parallel-download test across two Space sessions.
+- No changes to proxy routing, TLS, download permissions, private downloads, caching policy, or WebRTC privacy. Streaming, screen sharing and network recovery remain to be tested separately.
+
+Phase 5 CI correction: the first run failed a source-level Mark of the Web assertion and the new parallel-download fixture used over-escaped filename regexes. Preserve the existing synchronous Mark of the Web call, fix the fixture matchers and require a completed event and full-size file for each distinct transfer. All original security assertions remain enabled.
+
+## Phase 6 — comparison tooling and measured CI baseline
+
+Run `node scripts/benchmark.js` from the repository. Open the printed loopback address in installed Chrome and Oto, one at a time. Enter exact browser version and configuration. Run five trials per browser in alternating order; save the JSON from each run. Keep both windows at the same viewport and scaling, on AC power, same driver/refresh rate, no other tabs or background load. Disable extensions for the clean baseline; repeat with normal Oto Shield settings. Compare corresponding runs with `node scripts/compare-benchmarks.js chrome.json oto.json`. Negative second-vs-first percentages mean lower latency. Compare the median of five trial medians, not the fastest trial. This synthetic test measures JS arithmetic, DOM layout, animation-frame intervals and loopback transfers; it is not a full browsing or GPU benchmark.
+
+For broader parity, run Speedometer 3, JetStream and MotionMark using the same versions and test conditions in both browsers. Record cold/warm startup separately, five-tab and 20-tab process-tree memory (same OS metric), video dropped frames, GPU decode status and battery drain. Use fresh test profiles; do not use personal browsing data. Run a separate real-site compatibility matrix for login, passkeys, extensions, streaming, WebRTC and downloads. Do not weaken security to improve scores.
+
+| CI metric (PR run 49636136077, commit 747da2ad) | Windows | Linux |
+| --- | ---: | ---: |
+| Local page open median | 134 ms | 119 ms |
+| Async save main-thread median | 1.0 ms | 0.9 ms |
+| IPC median | 0.8 ms | 0.6 ms |
+| Five-tab process working sets | 1544 MB | 2066 MB |
+| End-to-end | 444/444 | 442/442 |
+
+CI uses virtual graphics and does not establish Chrome parity. Results vary between runners, and the navigation benchmark changed in Phase 3. No real Chrome or physical GPU results yet. Authentication, screen sharing, streaming and network recovery remain release gates. This branch is still a draft, not a released version.
+
+## Release validation checkpoint
+
+Phase 6 CI at `9068d636` (PR run 49643021063): 303 unit tests (302 passed, one skipped, zero failed), lint passed, production dependency audit reported zero vulnerabilities, 444/444 Windows and 442/442 Linux end-to-end checks passed. The installation-time audit also reported 12 vulnerabilities including dev dependencies (11 moderate, 1 high); investigate separately before release, do not claim zero vulnerabilities across all dependencies. The virtual CI environments reported software rendering; physical GPU performance is unverified.
+
+- Integrated the separate, previously green security hardening patch `a0b5f4bf` into Foundation. Its backend access workflow (49582332682) reported 90/90, including anonymous and two-account checks in both directions. The combined branch requires a fresh CI run.
+- Added real Chromium crash-recovery and simulated sign-in popup regression coverage in the disposable e2e profile. These tests are not a real provider login or passkey certification. A Chromium process may host multiple guests, so crash recovery does not guarantee every unrelated tab survives a shared-process failure.
+- Before release: rerun CI; review dependency audit including development tooling; test real login and passkeys, screen sharing/calls, streaming and physical GPU behavior; compare Oto and Chrome on the same machine. No version bump, merge or publication is authorized by this checkpoint.
+
+### Authentication test failure and investigation
+At `de2bca3c`, all four Windows/Linux end-to-end jobs failed the new popup messaging assertion (Windows 450/451; Linux 448/449). Unit/lint checks and real tab-crash recovery passed. The popup did open in the correct cookie jar. The original test did not distinguish a missing WindowProxy, a missing opener, a wrong origin/source, or an undelivered message.
+The follow-up uses an actual page-script challenge/reply handshake, waits for the receiver, and logs both sides' boolean/origin diagnostics. Origin, source, challenge and session checks remain mandatory; no production browser security policy or website headers are changed. This is a diagnostic/test correction, not a confirmed browser fix. If native communication still fails, investigate Electron webview popup behavior and a sandboxed WebContentsView prototype before claiming compatibility. Keep release blocked until resolved.
+
+### Native popup architecture investigation
+Run 49660416060 confirmed that the webview popup lacks a native opener, even though the initiating window receives a WindowProxy and both pages load in the same session. Neither side receives a message. The unchanged recovery test remains a release gate; this is not a timeout or a missing assertion. The push run also reproduced an intermittent serial-picker failure.
+Added an isolated, sandboxed WebContentsView prototype to exercise the exact same real local handshake, cross-origin DOM denial, no privileged page APIs and explicit noopener behavior. It uses a separate in-memory session, denies permissions and restricts navigation to fixed local test pages. The prototype does not replace Oto's tab engine or modify production permissions. If the native view passes while the webview fails, plan a staged migration with equivalent Shield, download, extension, Space and IPC protections. Do not synthesize opener references or postMessage events, disable sandboxing, strip COOP headers, or mark the existing failure as passing.

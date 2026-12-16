@@ -99,12 +99,16 @@ function v1ApplySaver() {
 }
 function v1SaverTick() {
   if (!V1H.saver) return;
-  const now = Date.now(), act = activeTab();
+  const now = Date.now();
   for (const t of S.tabs) {
     const v = V.get(t.id);
-    if (!v || (act && t.id === act.id) || v.audible || t.pinned) continue;
-    if (now - (t.lastActive || now) > 5 * 60 * 1000) unloadTab(t.id);
-    else wv(v, (w) => w.executeJavaScript('document.querySelectorAll("video").forEach(v=>{if(!v.paused&&!document.pictureInPictureElement)v.pause()})').catch(() => {}));
+    // Use the same protection as the normal memory saver: both split panes,
+    // active Spaces, recent media, loading and crashed tabs must stay intact.
+    if (!v || !v.ready || v.loading || v.crashed || t.pinned || t.essential || isActiveAnywhere(t.id) || mediaBusy(t.id, v)) continue;
+    const since = v.hiddenAt || t.lastActive || now;
+    if (now - since > 5 * 60 * 1000) unloadTab(t.id);
+    // Do not inject a script that pauses arbitrary video on otherwise usable pages.
+    // Chromium already throttles hidden renderers.
   }
 }
 function v1Board9() {

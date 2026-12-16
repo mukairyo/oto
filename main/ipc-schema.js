@@ -27,6 +27,7 @@ const SCHEMAS = {
   'shield:annoy': [boolish], 'shield:danger': [boolish], 'shield:fp': [boolish], 'shield:dangerUpdate': [], 'shield:state': [optStr(8192)],
   'shield:stats': [], 'shield:statsReset': [], 'shield:update': [],
   'shot:full': [int], 'tab:freeze': [int, boolish],
+  'tab:native': [require('./native-tab-commands.js').validCommand],
   // Oto VPN: the patch is checked again field by field in main/vpn.js (sanitize)
   'vpn:state': [], 'vpn:set': [obj], 'vpn:renew': [],
   // feedback: every field is checked again in main/feedback.js (clean)

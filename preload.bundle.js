@@ -424,7 +424,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 const CHANNELS = new Set([
   'cmd', 'tab:open', 'search', 'blocked', 'download', 'download-tab', 'perm:ask', 'perm:cancel', 'screen:pick', 'screen:cancel', 'device:pick', 'device:update', 'device:cancel', 'danger', 'yt-wall', 'window-fullscreen', 'overlay-sampled',
-  'win-state', 'page-mouse', 'ext:create-tab', 'ext:select-tab', 'ext:remove-tab', 'ext:changed', 'ext:refused', 'glance', 'update', 'vpn', 'ctx:show', 'ctrl-hold', 'quick:open', 'account:status', 'drm:ready', 'save-failed', 'data-damaged', 'https-fallback',
+  'win-state', 'page-mouse', 'ext:create-tab', 'ext:select-tab', 'ext:remove-tab', 'ext:changed', 'ext:refused', 'glance', 'update', 'vpn', 'ctx:show', 'ctrl-hold', 'quick:open', 'account:status', 'drm:ready', 'save-failed', 'data-damaged', 'https-fallback', 'native-tab-state',
 ]);
 
 contextBridge.exposeInMainWorld('oto', {
@@ -441,6 +441,7 @@ contextBridge.exposeInMainWorld('oto', {
   metrics: () => ipcRenderer.invoke('perf:metrics'),
   gpuStatus: () => ipcRenderer.invoke('perf:gpu'),
   freezeTab: (wcId, frozen) => ipcRenderer.invoke('tab:freeze', wcId, frozen),
+  nativeTab: (command) => ipcRenderer.invoke('tab:native', command),
   setTheme: (t) => ipcRenderer.send('theme:set', t),
   copy: (text) => ipcRenderer.send('clipboard:write', text),
   copyImage: (dataUrl) => ipcRenderer.send('clipboard:image', dataUrl),

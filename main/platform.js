@@ -45,6 +45,19 @@ function secretServiceThere(run = require('child_process').execFileSync, exists 
 // off on Linux; YouTube then decodes every frame on the processor.
 function linuxVideoFeatures({ platform = process.platform, settings = {} } = {}) {
   if (platform !== 'linux' || settings.hwVideo !== true || settings.hwAccel === false) return null;
-  return 'AcceleratedVideoDecodeLinuxGL,AcceleratedVideoDecodeLinuxZeroCopyGL,VaapiOnNvidiaGPUs,VaapiIgnoreDriverChecks';
+  return 'AcceleratedVideoDecodeLinuxGL,AcceleratedVideoDecodeLinuxZeroCopyGL,VaapiOnNvidiaGPUs';
 }
-module.exports = { cursorTrusted, onWayland, passwordStore, secretServiceThere, linuxVideoFeatures };
+// Preserve other Chromium features and respect explicit disabled features.
+function mergeVideoFeatures(commandLine, features) {
+  if (!features) return;
+  const list = (value) => String(value || '').split(',').map(x => x.trim()).filter(Boolean);
+  const name = (entry) => entry.split(/[<:]/, 1)[0];
+  const enabled = list(commandLine.getSwitchValue('enable-features'));
+  const disabled = new Set(list(commandLine.getSwitchValue('disable-features')).map(name));
+  const existing = new Set(enabled.map(name));
+  for (const feature of list(features)) {
+    if (!disabled.has(name(feature)) && !existing.has(name(feature))) { enabled.push(feature); existing.add(name(feature)); }
+  }
+  if (enabled.length) commandLine.appendSwitch('enable-features', enabled.join(','));
+}
+module.exports = { cursorTrusted, onWayland, passwordStore, secretServiceThere, linuxVideoFeatures, mergeVideoFeatures };

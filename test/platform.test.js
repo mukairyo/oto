@@ -49,3 +49,15 @@ test('hardware video decoding on Linux only when switched on (and hardware accel
   assert.strictEqual(linuxVideoFeatures({ platform: 'linux', settings: { hwVideo: true, hwAccel: false } }), null);
   assert.strictEqual(linuxVideoFeatures({ platform: 'win32', settings: { hwVideo: true } }), null);
 });
+
+test('Linux video options respect Chromium driver checks and preserve unrelated feature switches', () => {
+  const { linuxVideoFeatures, mergeVideoFeatures } = require('../main/platform.js');
+  const features = linuxVideoFeatures({ platform: 'linux', settings: { hwVideo: true } });
+  assert.doesNotMatch(features, /IgnoreDriverChecks|IgnoreGpuBlocklist/i);
+  const switches = { 'enable-features': 'OtherFeature,VaapiOnNvidiaGPUs<Trial', 'disable-features': 'AcceleratedVideoDecodeLinuxZeroCopyGL' };
+  const cli = { getSwitchValue: k => switches[k] || '', appendSwitch: (k, v) => { switches[k] = v; } };
+  mergeVideoFeatures(cli, features);
+  assert.strictEqual(switches['enable-features'], 'OtherFeature,VaapiOnNvidiaGPUs<Trial,AcceleratedVideoDecodeLinuxGL');
+  mergeVideoFeatures(cli, features);
+  assert.strictEqual(switches['enable-features'], 'OtherFeature,VaapiOnNvidiaGPUs<Trial,AcceleratedVideoDecodeLinuxGL');
+});

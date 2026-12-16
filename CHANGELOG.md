@@ -6,7 +6,11 @@ What's new and what got fixed in each version of Oto. Oto updates itself — you
 ## 1.9.21.1 — 2026-12-04
 
 **Security**
-- Updated Oto's engine to Electron 45.5.0 (Chromium 156.0.8078.109) with the latest security fixes from Chrome. This update was made automatically.
+- Updated Oto's engine to Electron 45.5.0 (Chromium 156.0.8078.109) with security fixes from Chrome.
+- Chrome Web Store IPC messages now enforce the same size and nesting limits as other open channels.
+- IPC limits account for binary backing storage, Maps and Sets, and bound pending traversal work.
+- Tracker cleanup preserves hash-based navigation routes containing query-like fragments.
+- Backend access tests restrict mutation probes to dedicated fixtures and no longer treat unrelated insert errors as proof of access denial.
 
 ## 1.9.21 — Stronger dangerous-site protection
 

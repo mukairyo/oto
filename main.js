@@ -23,12 +23,14 @@ try {
   const st = JSON.parse(fs.readFileSync(path.join(app.getPath('userData'), 'state.json'), 'utf8')).settings || {};
   if (st.hwAccel === false) app.disableHardwareAcceleration();
   if (st.smoothScroll === false) app.commandLine.appendSwitch('disable-smooth-scrolling');
-  { const fe = require('./main/platform.js').linuxVideoFeatures({ settings: st }); if (fe) app.commandLine.appendSwitch('enable-features', fe); }
+  { const P = require('./main/platform.js'); P.mergeVideoFeatures(app.commandLine, P.linuxVideoFeatures({ settings: st })); }
 } catch {}
 
 // Present as plain Chrome so sites don't treat Oto as an "embedded" app.
 app.userAgentFallback = app.userAgentFallback.replace(/\s(?:Electron|Oto)\/\S+/gi, '');
 
+// Track graphics-process failures locally; let Chromium recover or fall back on its own.
+const GPU = require('./main/gpu-status.js').createGPUStatus(app);
 let win = null;
 let launchUrl = urlFromArgv(process.argv);
 
@@ -68,7 +70,9 @@ function urlFromArgv(argv) {
 }
 
 // Settings the main process needs (kept in sync by the UI).
-const dlItems = new Map(); // active downloads by id
+const dlItems = new Map(); // active downloads by id, across all normal Space sessions
+let dlSeq = 0;
+const downloadReservations = require('./main/download-name.js').createReservations();
 let prefs = { downloadsAsk: false, gpc: true, clearOnExit: false, updateChannel: 'stable' };
 
 function send(channel, ...args) {
@@ -138,7 +142,10 @@ let lastKey = { combo: '', t: 0 };
 const AVOCADO = 'avocado';
 const avocadoWins = new Set();
 const isAvocadoUi = (wc) => !!wc && [...avocadoWins].some((w) => !w.isDestroyed() && w.webContents === wc);
-function hostOfWc(wc) { try { return wc ? (wc.hostWebContents || wc) : null; } catch { return null; } }
+// Native page ownership is assigned only in the main process. It is not a
+// new IPC trust rule: page contents must never become trusted UI senders.
+const nativeOwners = new WeakMap();
+function hostOfWc(wc) { try { return wc ? (nativeOwners.get(wc) || wc.hostWebContents || wc) : null; } catch { return null; } }
 function sendVia(wc, ch, ...args) {
   const host = hostOfWc(wc);
   if (host && !host.isDestroyed() && isAvocadoUi(host)) { host.send(ch, ...args); return; }
@@ -292,9 +299,10 @@ function guardWebContent(contents, tab) {
   SH.rtcApply(contents);
   // Fingerprint protection inside the page's background workers (see main/worker-guard.js)
   require('./main/worker-guard.js').guard(contents, (workerUrl, wc) => fpSeed(wc.getURL(), workerUrl));
+  let navEpoch = 0;
   contents.on('did-start-navigation', (ev, url, _inPlace, isMain) => {
     const main = ev && typeof ev.isMainFrame === 'boolean' ? ev.isMainFrame : isMain, same = ev && ev.isSameDocument;
-    if (main && !same) SH.rtcApply(contents, (ev && ev.url) || url);
+    if (main && !same) { navEpoch++; SH.rtcApply(contents, (ev && ev.url) || url); }
   });
   // (1.9.21) HTTPS upgrades (main/shield.js): the secure version didn't work, so the http:// address is opened instead
   contents.on('did-fail-load', (_e, code, _desc, url, isMain) => {
@@ -302,7 +310,8 @@ function guardWebContent(contents, tab) {
     const back = SH.httpsUpgradeFailed(contents.id, url, code);
     if (!back) return;
     sendVia(contents, 'https-fallback', { wcId: contents.id, url, back }); // Oto's window: this failure isn't one to show
-    setImmediate(() => { try { if (!contents.isDestroyed()) contents.loadURL(back); } catch {} });
+    const epoch = navEpoch;
+    require('./main/navigation-fallback.js').scheduleFallback(contents, back, () => navEpoch === epoch);
   });
   contents.on('did-finish-load', () => SH.httpsUpgradeDone(contents.id));
   // Websites can't send you to local files or browser-internal pages (only you can, by typing them):
@@ -335,6 +344,7 @@ function guardWebContent(contents, tab) {
   // starts with the site it's really on: a page can't pass itself off as a sign-in window for another site.
   contents.on('did-create-window', (child) => {
     try {
+      if (nativeOwners.has(tab)) nativeOwners.set(child.webContents, nativeOwners.get(tab));
       guardWebContent(child.webContents, tab);
       const showSite = () => {
         if (child.isDestroyed()) return;
@@ -350,6 +360,35 @@ function guardWebContent(contents, tab) {
   });
 }
 const { popupTitle } = require('./main/popup-title.js');
+
+// Experimental native host: reuse the real page guard and existing prepared
+// sessions without exposing a renderer command channel or switching normal tabs.
+// A future UI integration must use this owner-bound boundary, not arbitrary IDs.
+function createNativeBrowsingHost(host) {
+  if (!host || host.isDestroyed() || (host !== win && !avocadoWins.has(host))) throw new Error('unknown browsing window');
+  const owner = host.webContents, privateMode = avocadoWins.has(host);
+  const { WebContentsView } = require('electron');
+  const manager = require('./main/native-tab-host.js').createNativeTabHost({
+    host, WebContentsView,
+    prepare(wc) {
+      nativeOwners.set(wc, owner);
+      guardWebContent(wc, wc);
+      wc.on('before-input-event', (e, input) => handleKeys(e, input, wc));
+      wc.on('context-menu', (_e, params) => showContextMenu(wc, params));
+      return true;
+    },
+  });
+  return {
+    create(id, partition) {
+      if (privateMode ? partition !== AVOCADO : partition !== PARTITION && !spaceSessions.has(partition)) throw new Error('invalid browsing session for owner');
+      return manager.create(id, session.fromPartition(partition));
+    },
+    show: manager.show, close: manager.close, dispose: manager.dispose, get: manager.get,
+  };
+}
+// Main-process host factory; only the narrow, owner-bound command API below
+// is exposed to Oto's trusted UI. Normal tabs remain on the old backend.
+module.exports.createNativeBrowsingHost = createNativeBrowsingHost;
 
 // Every page (webview) gets keyboard shortcuts, tab-style popups and a context menu.
 app.on('web-contents-created', (_e, contents) => {
@@ -376,7 +415,7 @@ app.on('web-contents-created', (_e, contents) => {
     lastMouse = now;
     sendVia(contents, 'page-mouse', now);
   });
-  if (EXT.extensions && win) { try { EXT.extensions.addTab(contents, win); } catch {} }
+  EXT.registerTab(contents);
   guardWebContent(contents, contents);
   contents.on('context-menu', (_ev, params) => showContextMenu(contents, params));
 });
@@ -542,7 +581,7 @@ let lastCtx = null;
 function showContextMenu(wc, p) {
   if (prefs.v1Menu !== false && win && !win.isDestroyed()) {
     let hasExt = false;
-    try { hasExt = !!(EXT.extensions && EXT.extensions.getContextMenuItems(wc, p).length); } catch {}
+    try { hasExt = !!(EXT.extensions && EXT.acceptsTab(wc) && EXT.extensions.getContextMenuItems(wc, p).length); } catch {}
     lastCtx = { wc, p };
     sendVia(wc, 'ctx:show', {
       wcId: wc.id, x: p.x, y: p.y, linkURL: p.linkURL || '', linkText: p.linkText || '', srcURL: p.srcURL || '',
@@ -647,7 +686,7 @@ function showNativeContextMenu(wc, p) {
       sep,
     );
   }
-  if (EXT.extensions) {
+  if (EXT.extensions && EXT.acceptsTab(wc)) {
     try {
       const extItems = EXT.extensions.getContextMenuItems(wc, p);
       if (extItems.length) t.push(...extItems, sep);
@@ -962,13 +1001,11 @@ function setupSession(part = PARTITION) {
   }
 
   // Downloads go straight to the Downloads folder, Chrome-style.
-  let dlSeq = 0;
   ses.on('will-download', (_e, item, wc) => {
     const id = ++dlSeq;
     const closeBlank = blankTabCloser(wc, item);
     const name = item.getFilename() || 'download';
     const url = item.getURL();
-    dlItems.set(id, item);
     // A download that came from (or was redirected through) a known malware/phishing site is stopped.
     try {
       const chain = item.getURLChain ? item.getURLChain() : [url];
@@ -989,10 +1026,19 @@ function setupSession(part = PARTITION) {
         askPermission(wc, origin, 'automaticDownloads', (ok) => { try { if (ok) item.resume(); else item.cancel(); } catch {} });
       }
     } catch {}
+    let reservation = null;
     if (!prefs.downloadsAsk) {
-      // Checked name, always inside your downloads folder, never overwriting an existing file (main/download-name.js)
-      try { item.setSavePath(require('./main/download-name.js').downloadPath(dlFolder(), name)); } catch { item.cancel(); return; }
+      // Reserve a name even before Chromium creates the destination file.
+      // Other downloads (including isolated Spaces) cannot choose it meanwhile.
+      try {
+        reservation = downloadReservations.reserve(dlFolder(), name);
+        item.setSavePath(reservation.file);
+      } catch {
+        if (reservation) reservation.release();
+        item.cancel(); closeBlank(true); return;
+      }
     }
+    dlItems.set(id, item);
     // With "ask where to save", Electron shows the Save dialog itself; we report once a path is chosen.
     let announced = false;
     let last = 0;
@@ -1011,14 +1057,17 @@ function setupSession(part = PARTITION) {
     });
     item.once('done', async (_ev, st) => {
       dlItems.delete(id);
+      if (reservation) reservation.release();
       closeBlank(true);
-      const file = item.getSavePath();
+      // Electron destroys a DownloadItem after its done event. Read all fields
+      // before awaiting icon extraction; never call its methods afterwards.
+      const snapshot = base(), file = snapshot.path;
       if (st === 'cancelled' && !file) return;
       let iconUrl = '';
       if (st === 'completed' && file) rememberFile(file);
       if (st === 'completed' && file) markFromInternet(file, item.getURL(), item.getReferrer ? item.getReferrer() : '');
       if (st === 'completed' && file) { try { iconUrl = (await app.getFileIcon(file, { size: 'normal' })).toDataURL(); } catch {} }
-      send('download', { ...base(), state: st, icon: iconUrl, doneAt: Date.now() });
+      send('download', { ...snapshot, state: st, icon: iconUrl, doneAt: Date.now() });
     });
   });
 
@@ -1070,10 +1119,23 @@ const SUGGEST = {
 };
 
 function setupIPC(ses) {
+  const nativeCommands = require('./main/native-tab-commands.js').createNativeCommands({
+    createHost: createNativeBrowsingHost,
+    notify: (owner, event) => { if (!owner.isDestroyed()) owner.webContents.send('native-tab-state', event); },
+  });
+  ipcMain.handle('tab:native', (e, command) => {
+    if (!app.commandLine.hasSwitch('oto-native-tabs')) throw new Error('native tabs are experimental and disabled');
+    // Never use winOfWc's fallback here. Resolve the actual trusted UI window
+    // and reject pages, popups, other windows and detached owners.
+    const owner = BrowserWindow.fromWebContents(e.sender);
+    if (!owner || owner.isDestroyed() || owner.webContents !== e.sender || (owner !== win && !avocadoWins.has(owner))) throw new Error('invalid native tab owner');
+    return nativeCommands.dispatch(owner, command);
+  });
   ipcMain.handle('app:info', () => ({
     version: OTO_VERSION,
     electron: process.versions.electron,
     chrome: process.versions.chrome,
+    nativeTabsExperimental: app.commandLine.hasSwitch('oto-native-tabs'),
     platform: process.platform,
     launchUrl: (() => { const u = launchUrl; launchUrl = null; return u; })(),
     blocking: SH.mode(),
@@ -1402,14 +1464,7 @@ function setupIPC(ses) {
 
   // Task manager: memory and CPU per process, plus which page each process belongs to.
   // (1.9.10) what Chromium uses the graphics card for, and which card (Settings › Performance shows it)
-  ipcMain.handle('perf:gpu', async () => {
-    const VENDORS = { 4318: 'NVIDIA', 4098: 'AMD', 32902: 'Intel', 4203: 'Apple', 5140: 'Qualcomm' };
-    let card = '';
-    try { const g = await app.getGPUInfo('basic'); const d = (g.gpuDevice || []).find((x) => x.active) || (g.gpuDevice || [])[0]; if (d) card = VENDORS[d.vendorId] || ''; } catch {}
-    const st = app.getGPUFeatureStatus() || {};
-    const pick = (k) => (typeof st[k] === 'string' ? st[k].slice(0, 40) : '');
-    return { card, raster: pick('gpu_compositing') && pick('rasterization'), compositing: pick('gpu_compositing'), raster2: pick('rasterization'), video: pick('video_decode'), linux: process.platform === 'linux' };
-  });
+  ipcMain.handle('perf:gpu', () => GPU.status());
   ipcMain.handle('perf:metrics', () => {
     const procs = app.getAppMetrics().map((m) => ({
       pid: m.pid, type: m.type, name: m.name || m.serviceName || '',
@@ -1426,14 +1481,7 @@ function setupIPC(ses) {
   ipcMain.handle('tab:freeze', async (_e, wcId, frozen) => {
     const wc = webContents.fromId(wcId);
     if (!wc || wc.isDestroyed() || wc.getType() !== 'webview') return false;
-    try {
-      const dbg = wc.debugger;
-      if (!dbg.isAttached()) dbg.attach('1.3');
-      await dbg.sendCommand('Page.enable');
-      await dbg.sendCommand('Page.setWebLifecycleState', { state: frozen ? 'frozen' : 'active' });
-      if (!frozen && !require('./main/worker-guard.js').isGuarded(wc)) dbg.detach(); // stays connected for worker protection
-      return true;
-    } catch { return false; }
+    return require('./main/tab-lifecycle.js').setLifecycle(wc, !!frozen, require('./main/worker-guard.js').isGuarded);
   });
   ipcMain.handle('perm:list', () => perms);
   ipcMain.handle('perm:set', async (_e, key, val) => {

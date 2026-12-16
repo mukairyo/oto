@@ -271,7 +271,7 @@ body.compact #main { padding-left: 8px; }
   box-shadow: var(--card-shadow), 0 0 0 1px var(--card-border);
 }
 #views { position: absolute; inset: 0; }
-#views webview {
+#views webview, #views .native-tab-slot {
   position: absolute; inset: 0; width: 100%; height: 100%;
   visibility: hidden; background: var(--page-wait, #fff);
 }
@@ -279,7 +279,7 @@ body.compact #main { padding-left: 8px; }
    the browser's usual white once loaded */
 :root[data-theme="dark"] { --page-wait: #0f0f0f; }
 webview.plain, #views webview.plain { background: #fff; }
-#views webview.on { visibility: visible; }
+#views webview.on, #views .native-tab-slot.on { visibility: visible; }
 webview:fullscreen { border-radius: 0; }
 
 #progress {
@@ -1188,8 +1188,8 @@ body.peek-top #peekTop, body.peek #peek { display: none !important; }
 }
 
 /* ================================================================== v0.9 split view */
-body.split #views webview.split-l { right: auto; width: calc(var(--split, .5) * 100% - 3px); }
-body.split #views webview.split-r { left: auto; right: 0; width: calc((1 - var(--split, .5)) * 100% - 3px); }
+body.split #views webview.split-l, body.split #views .native-tab-slot.split-l { right: auto; width: calc(var(--split, .5) * 100% - 3px); }
+body.split #views webview.split-r, body.split #views .native-tab-slot.split-r { left: auto; right: 0; width: calc((1 - var(--split, .5)) * 100% - 3px); }
 body.split #views { background: var(--bg); background-image: var(--bg-image, none); background-size: var(--bg-size, auto); }
 body.split #views webview.split-l, body.split #views webview.split-r { border-radius: calc(var(--radius) * .6); }
 body.split #views webview.on { animation: none; }
