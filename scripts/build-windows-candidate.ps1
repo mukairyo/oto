@@ -40,7 +40,30 @@ try {
         if (-not $signature.SignerCertificate -or $signature.SignerCertificate.Thumbprint -ne $cert.Thumbprint) { throw "Unexpected or absent CI signer: $file" }
         # The certificate is intentionally not trusted by the OS. A hash
         # mismatch or any unexpected verification error is still a failure.
-        if ($signature.Status -notin @('Valid','NotTrusted')) { throw "Unexpected Authenticode status $($signature.Status): $file" }
+        # Windows can map CERT_E_UNTRUSTEDROOT (0x800B0109) to
+        # UnknownError. Accept only that specific diagnostic, not arbitrary
+        # UnknownError results. HashMismatch and NotSigned remain failures.
+        $untrustedRoot = $signature.Status -eq 'UnknownError' -and $signature.StatusMessage -match 'root certificate which is not trusted'
+        if ($signature.Status -notin @('Valid','NotTrusted') -and -not $untrustedRoot) {
+            throw "Unexpected Authenticode status $($signature.Status) ($($signature.StatusMessage)): $file"
+        }
+        # Check the disposable self-signed leaf independently. Permit only
+        # its untrusted root, not expiry, invalid usage or a different chain.
+        # This is local to this chain object, not the Windows trust store.
+        $chain = [System.Security.Cryptography.X509Certificates.X509Chain]::new()
+        try {
+            $chain.ChainPolicy.RevocationMode = 'NoCheck' # ephemeral self-signed CI certificate
+            $chain.ChainPolicy.VerificationFlags = 'AllowUnknownCertificateAuthority'
+            $chain.ChainPolicy.DisableCertificateDownloads = $true
+            $null = $chain.ChainPolicy.ApplicationPolicy.Add([System.Security.Cryptography.Oid]::new('1.3.6.1.5.5.7.3.3'))
+            if (-not $chain.Build($signature.SignerCertificate) -or $chain.ChainElements.Count -ne 1 -or $chain.ChainElements[0].Certificate.Thumbprint -ne $cert.Thumbprint) {
+                throw "Disposable signer chain check failed: $file"
+            }
+            $unexpected = @($chain.ChainStatus | Where-Object { $_.Status -notin @('NoError','UntrustedRoot') })
+            if ($unexpected.Count -ne 0) { throw "Unexpected disposable signer chain status: $($unexpected.Status): $file" }
+        } finally {
+            $chain.Dispose()
+        }
         Write-Output "Candidate signature present with expected disposable signer: $file ($($signature.Status))"
     }
     $config = Get-Content 'dist/win-unpacked/resources/app-update.yml' -Raw
