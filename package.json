@@ -1,7 +1,7 @@
 {
   "name": "oto",
   "productName": "Oto",
-  "version": "1.9.2101",
+  "version": "1.9.2200",
   "description": "Oto — a calm, minimal browser for Windows.",
   "homepage": "https://github.com/mukairyo/oto",
   "main": "main.js",
@@ -24,7 +24,13 @@
     "qrcode": "^1.5.4"
   },
   "overrides": {
-    "adm-zip": "^0.6.1"
+    "adm-zip": "^0.6.1",
+    "electron-updater": {
+      "semver": "7.8.6"
+    },
+    "app-builder-lib": {
+      "semver": "7.8.6"
+    }
   },
   "devDependencies": {
     "electron": "github:castlabs/electron-releases#v45.5.0+wvcus",
@@ -185,5 +191,5 @@
       "onlyLoadAppFromAsar": true
     }
   },
-  "otoVersion": "1.9.21.1"
+  "otoVersion": "1.9.22"
 }
