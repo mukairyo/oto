@@ -141,3 +141,23 @@ test('a file-installed extension is not mistaken for a Web Store one, and Remove
     assert.ok(!fs.existsSync(extDir), 'its unpacked copy is deleted');
   } finally { m.restore(); }
 });
+
+test('extension guest registration rejects private, isolated, destroyed and non-tab contents', () => {
+  const { m, EXT } = loadExt();
+  const Module = require('node:module');
+  const original = Module._load;
+  const normal = {}, privateSession = {}, space = {};
+  try {
+    // A real extension API object is unnecessary for the session predicate.
+    Module._load = function (id, ...args) {
+      if (id === 'electron-chrome-extensions') return { ElectronChromeExtensions: class {
+        static handleCRXProtocol() {}
+      } };
+      return original.call(this, id, ...args);
+    };
+    EXT.initExtensionAPI(normal);
+    const tab = (ses, type = 'webview', dead = false) => ({ session: ses, getType: () => type, isDestroyed: () => dead });
+    assert.strictEqual(EXT.acceptsTab(tab(normal)), true);
+    for (const wc of [tab(privateSession), tab(space), tab(normal, 'window'), tab(normal, 'webview', true), null]) assert.strictEqual(EXT.acceptsTab(wc), false);
+  } finally { Module._load = original; m.restore(); }
+});

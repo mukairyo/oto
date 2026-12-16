@@ -46,5 +46,9 @@ module.exports = async (t) => {
     t.check('the extension can’t see private tabs', !/private-ext-secret/.test(urls), urls);
     t.check('the extension can’t see tabs in a Space with its own logins', !/space=1/.test(urls), urls);
     t.check('the extension page has no Oto API', (await w.webContents.executeJavaScript("typeof window.oto + '/' + typeof require + '/' + typeof process")) === 'undefined/undefined/undefined');
+    await t.js("(switchWorkspace('e2x'), 1)");
+    const created = await w.webContents.executeJavaScript("new Promise(resolve => { const timer = setTimeout(() => resolve({ error: 'timed out' }), 20000); chrome.tabs.create({ url: 'http://fine.site/?extension-created=1', active: false }, tab => { clearTimeout(timer); resolve({ id: tab && tab.id, error: chrome.runtime.lastError && chrome.runtime.lastError.message }); }); })");
+    const route = await t.js("(() => { const tab = S.tabs.find(t => t.url.includes('extension-created=1')); return tab && { partition: v1PartitionFor(tab), space: S.activeWs }; })()");
+    t.check('an extension creating a background tab while an isolated Space is active uses the normal session', !!(created && created.id && !created.error && route && route.partition === 'persist:oto' && route.space === 'e2x'), JSON.stringify({ created, route }));
   } finally { w.destroy(); if (avo) avo.close(); }
 };

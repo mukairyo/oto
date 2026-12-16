@@ -477,9 +477,34 @@ const PAGE_BG_CHECK = `(() => {
   return own(document.documentElement) || own(document.body);
 })()`;
 function pageBackdrop(el) {
-  const check = () => { try { el.executeJavaScript(PAGE_BG_CHECK).then((own) => el.classList.toggle('plain', own !== true), () => el.classList.add('plain')); } catch { el.classList.add('plain'); } };
-  el.addEventListener('dom-ready', check);
-  el.addEventListener('did-finish-load', check);
+  let seq = 0;
+  el.dataset.backdropProbe = 'loading';
+  el.addEventListener('did-start-navigation', (e) => {
+    if (!e.isMainFrame || e.isInPlace) return;
+    ++seq; // invalidate probes from the previous document
+    el.classList.remove('plain');
+    el.dataset.backdropProbe = 'loading';
+  });
+  const check = (final) => {
+    const id = ++seq;
+    el.dataset.backdropProbe = 'checking';
+    const failed = () => {
+      if (id !== seq) return;
+      // A rejected probe is not evidence that the document needs white.
+      // Keep the last successful classification (or the theme's backdrop).
+      el.dataset.backdropProbe = final ? 'failed' : 'loading';
+    };
+    try {
+      el.executeJavaScript(PAGE_BG_CHECK).then((own) => {
+        if (id !== seq) return;
+        if (typeof own !== 'boolean') { failed(); return; }
+        el.classList.toggle('plain', own === false);
+        el.dataset.backdropProbe = final ? 'complete' : 'preview';
+      }, failed);
+    } catch { failed(); }
+  };
+  el.addEventListener('dom-ready', () => check(false));
+  el.addEventListener('did-finish-load', () => check(true));
 }
 
 function destroyView(id) {
@@ -516,7 +541,15 @@ function bindView(tab, v) {
     applyBoosts(tab, v);
     if (isActive()) updateChrome();
   });
-  el.addEventListener('did-start-loading', () => { v.loading = true; v.error = null; refresh(); });
+  el.addEventListener('render-process-gone', () => {
+    if (V.get(tab.id) !== v) return;
+    v.loading = false; v.audible = false; v.frozen = false; v.crashed = true;
+    if (isActive()) document.body.classList.remove('fs');
+    // Keep an existing dangerous-site warning rather than letting a crash hide it.
+    if (!v.error || v.error.code !== 'danger') v.error = { code: 'crash', url: tab.url };
+    refresh();
+  });
+  el.addEventListener('did-start-loading', () => { if (!v.crashed) { v.loading = true; v.error = null; refresh(); } });
   el.addEventListener('did-stop-loading', () => { v.loading = false; if (!v.error) dangerShow(tab, v, ''); refresh(); });
   el.addEventListener('did-start-navigation', (e) => {
     if (e.isMainFrame && !e.isInPlace) {
@@ -557,7 +590,7 @@ function bindView(tab, v) {
   });
   el.addEventListener('did-fail-load', (e) => {
     if (e.isMainFrame && dangerShow(tab, v, e.validatedURL || '')) { if (isActive()) updateChrome(); return; }
-    if (!e.isMainFrame || e.errorCode === -3) return; // -3 = aborted (user navigated away)
+    if (v.crashed || !e.isMainFrame || e.errorCode === -3) return; // -3 = aborted (user navigated away)
     // (1.9.21) Oto's HTTPS upgrade didn't work and it's already opening the http:// address: no error page for that
     if (v.httpsBack && v.httpsBack.url === e.validatedURL && Date.now() - v.httpsBack.at < 5000) return;
     v.error = { code: e.errorCode, desc: e.errorDescription, url: e.validatedURL || tab.url };
@@ -593,6 +626,16 @@ function loadIn(tab, url) {
   const v = V.get(tab.id);
   tab.url = url;
   if (!v) return;
+  if (v.crashed) {
+    // Recreate only this guest, in its original Space/session. No automatic
+    // reload loop or form resubmission; recovery follows explicit navigation.
+    destroyView(tab.id);
+    const fresh = ensureView(tab);
+    fresh.wv.classList.toggle('on', S.active[S.activeWs] === tab.id);
+    applySplit(); render();
+    if (S.active[S.activeWs] === tab.id) updateChrome();
+    return;
+  }
   v.error = null;
   if (v.ready) wv(v, (w) => w.loadURL(url).catch(() => {}));
   else v.wv.setAttribute('src', url);
@@ -622,8 +665,8 @@ function insertTab(tab, after) {
 
 let justOpened = null;
 const openerOf = new Map(); // tab id → id of the tab it was opened from (this session only)
-function newTab(url, { background = false, opener = null } = {}) {
-  const tab = { id: uid(), url, title: prettyUrl(url), favicon: '', ws: S.activeWs, pinned: false, essential: false, lastActive: Date.now() };
+function newTab(url, { background = false, opener = null, workspace = S.activeWs } = {}) {
+  const tab = { id: uid(), url, title: prettyUrl(url), favicon: '', ws: workspace, pinned: false, essential: false, lastActive: Date.now() };
   insertTab(tab, opener);
   if (opener && opener.id) openerOf.set(tab.id, opener.id);
   justOpened = tab.id;
@@ -1305,6 +1348,7 @@ function setShield(v) {
 }
 
 const ERRORS = {
+  crash: ['This tab stopped working', () => 'Try reloading this page. Your other tabs and Spaces are still open.'],
   '-105': ['Couldn’t find this site', (u) => `Check the spelling of ${hostOf(u) || 'the address'} — the server couldn’t be found.`],
   '-106': ['You’re offline', () => 'Check your internet connection and try again.'],
   '-102': ['Connection refused', (u) => `${hostOf(u) || 'The site'} refused to connect.`],
@@ -1886,7 +1930,12 @@ function wire() {
 
   // extension API → Oto tabs
   oto.on('ext:create-tab', ({ id, url, active }) => {
-    const t = newTab(url, { background: !active, opener: activeTab() });
+    // An extension belongs to the normal session even if the user is looking at
+    // an isolated Space. Open it in a normal Space, or return an explicit error.
+    const normal = S.workspaces.find(w => w.id === S.activeWs && !w.v1Own) || S.workspaces.find(w => !w.v1Own);
+    if (!normal || AVOCADO_MODE) { oto.extTabReady(id, 0); return; }
+    const opener = activeTab();
+    const t = newTab(url, { background: !active, opener: opener && opener.ws === normal.id ? opener : null, workspace: normal.id });
     const v = V.get(t.id) || ensureView(t);
     t.extReq = id;
     if (v.wcId) { oto.extTabReady(id, v.wcId); delete t.extReq; }

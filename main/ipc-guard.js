@@ -40,18 +40,48 @@ module.exports = function guardIPC(ipcMain, appDir) {
   // Measures the whole message, however deeply nested, without re-serializing it, and stops as soon as it is over the
   // limit (so a huge message costs no more to refuse than a small one). Also refuses very deep nesting and odd types.
   function tooBig(channel, args) {
-    const max = (BIG[channel] || 0) * 1024 * 1024 || LIMIT;
+    const max = (Object.hasOwn(BIG, channel) ? BIG[channel] : 0) * 1024 * 1024 || LIMIT;
     let n = 0, seen = 0;
+    if (args.length > 2e6) return true;
     const stack = args.map((v) => [v, 0]);
+    // Bound the pending work as well as processed nodes; never queue an unbounded collection.
+    const push = (v, depth) => {
+      if (seen + stack.length >= 2e6) return false;
+      stack.push([v, depth]);
+      return true;
+    };
     while (stack.length) {
       const [v, depth] = stack.pop();
       if (++seen > 2e6 || depth > 64) return true;
       if (v == null || typeof v === 'boolean') n += 4;
       else if (typeof v === 'number') n += 8;
       else if (typeof v === 'string') n += v.length * 2;
-      else if (Buffer.isBuffer(v) || ArrayBuffer.isView(v)) n += v.byteLength;
-      else if (Array.isArray(v)) { n += 8; for (let i = v.length - 1; i >= 0; i--) stack.push([v[i], depth + 1]); }
-      else if (typeof v === 'object') { n += 8; for (const k of Object.keys(v)) { n += k.length * 2; stack.push([v[k], depth + 1]); } }
+      else if (Buffer.isBuffer(v) || ArrayBuffer.isView(v)) n += v.buffer.byteLength;
+      else if (v instanceof ArrayBuffer || (typeof SharedArrayBuffer !== 'undefined' && v instanceof SharedArrayBuffer)) n += v.byteLength;
+      else if (v instanceof Map) {
+        n += 8 + v.size * 16;
+        if (n > max || v.size * 2 > 2e6 - seen - stack.length) return true;
+        for (const [k, item] of v) if (!push(k, depth + 1) || !push(item, depth + 1)) return true;
+      }
+      else if (v instanceof Set) {
+        n += 8 + v.size * 8;
+        if (n > max || v.size > 2e6 - seen - stack.length) return true;
+        for (const item of v) if (!push(item, depth + 1)) return true;
+      }
+      else if (Array.isArray(v)) {
+        n += 8 + v.length * 4;
+        if (n > max || v.length > 2e6 - seen - stack.length) return true;
+        for (let i = v.length - 1; i >= 0; i--) if (!push(v[i], depth + 1)) return true;
+      }
+      else if (v instanceof Date) n += 8;
+      else if (v instanceof RegExp) n += 8 + v.source.length * 2;
+      else if (typeof v === 'object') {
+        n += 8;
+        for (const k of Object.keys(v)) {
+          n += k.length * 2 + 4;
+          if (n > max || !push(v[k], depth + 1)) return true;
+        }
+      }
       else return true; // functions, symbols, bigints never come from Oto's window
       if (n > max) return true;
     }
@@ -87,8 +117,8 @@ module.exports = function guardIPC(ipcMain, appDir) {
     if (WEBSTORE_CH.test(channel) && typeof fn === 'function') {
       const fromStore = (e) => { try { return !!e.senderFrame && e.senderFrame.origin === WEBSTORE_ORIGIN; } catch { return false; } };
       const guardedStore = kind === 'handle'
-        ? (e, ...args) => { if (!fromStore(e)) { refuse(channel, e); return undefined; } return fn(e, ...args); }
-        : (e, ...args) => { if (!fromStore(e)) { refuse(channel, e); e.returnValue = null; return; } return fn(e, ...args); };
+        ? (e, ...args) => { if (!fromStore(e) || tooBig(channel, args)) { refuse(channel, e); return undefined; } return fn(e, ...args); }
+        : (e, ...args) => { if (!fromStore(e) || tooBig(channel, args)) { refuse(channel, e); e.returnValue = null; return; } return fn(e, ...args); };
       return orig.call(ipcMain, channel, guardedStore);
     }
     if (typeof fn !== 'function') return orig.call(ipcMain, channel, fn);

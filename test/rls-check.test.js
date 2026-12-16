@@ -69,3 +69,24 @@ test('a backend that shows rows to anyone fails (1)', async () => {
   assert.match(r.out, /FAIL\s+anonymous can't read oto_sync/);
   assert.doesNotMatch(r.out, /secret/, 'row contents are never printed');
 });
+
+test('anonymous mutation probes never target all users and unrelated errors do not count as denials', async () => {
+  const mutations = [];
+  const s = await fakeBackend((req, res) => {
+    if (req.method === 'PATCH' || req.method === 'DELETE') mutations.push(req.url);
+    if (req.method === 'POST' && req.url.startsWith('/rest/v1/')) {
+      res.writeHead(400, { 'content-type': 'application/json' });
+      return res.end('{"message":"invalid request"}');
+    }
+    return denyAll(req, res);
+  });
+  const r = await run(`http://127.0.0.1:${s.address().port}`, ['--anonymous-only']);
+  s.close();
+  assert.strictEqual(r.code, 1, r.out);
+  assert.strictEqual(mutations.length, 6);
+  for (const url of mutations) {
+    assert.match(url, /user_id=eq\.[a-f0-9-]+&(?:device|device_id|to_device)=eq\.rls-test-/);
+    assert.doesNotMatch(url, /not\.is\.null/);
+  }
+  assert.match(r.out, /FAIL\s+anonymous can't add/);
+});

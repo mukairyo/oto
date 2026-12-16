@@ -1,0 +1,14 @@
+# Oto 1.9.22 Foundation — personal evaluation build
+
+Source: Foundation commit ecf98407fa451ad2756cbbeda6e3047e7f36142c, with only this separate download workflow and note added. The original source, dependency lock, updater and security settings remain unchanged. The source commit passed 8/8 CI jobs, including 459 Windows and 457 Linux end-to-end checks; the personal workflow repeats validation before uploading.
+
+These are GitHub Actions artifacts, not a GitHub Release, and this public repository's artifacts can be accessed by other eligible GitHub users. No account data or credentials are bundled. Do not redistribute as an officially signed production build.
+
+Windows: extract the entire ZIP to a new folder, close other Oto windows and run Oto/Oto.exe. This is the unpacked application, not an NSIS installer. It does not have a production Authenticode signature or generated update configuration. Windows may show a publisher warning; do not disable OS security protections. Back up your browser data first. Use a disposable separate profile for evaluation, e.g. from PowerShell in the extracted folder: .\Oto\Oto.exe --user-data-dir="$env:LOCALAPPDATA\Oto-Foundation-Test". Keep your existing installed Oto until the production update is ready.
+
+Linux: extract the ZIP, check the hashes and use the AppImage or the pacman package manually. The AppImage may require chmod +x. No GitHub Release or automatic-update feed is published by this job.
+
+SHA256SUMS.txt records the packaged files; oto-sbom.cdx.json records the production dependency inventory. GitHub Actions build provenance is not the same as a published Sigstore installer attestation. Production signing, published installer attestation and actual automatic-upgrade testing remain separate release requirements. The release branch and main remain untouched.
+
+## Dark backdrop regression follow-up
+On personal-build run 49835570599, Windows passed 458/459 checks; the dark page's chrome backdrop was incorrectly white. The separate personal-download workflow 49835570891 passed on both platforms. Claude reproduced passing tests locally but identified an asynchronous classification race. This patch invalidates old probes on new main-frame navigation, accepts only the latest Boolean result, preserves the existing classification on errors, and adds six deterministic regression tests. The E2E retains its pixel and color checks and now waits for the expected document and completed final probe (not a desired color); failure or timeout still fails. Both branches receive the same code. Syntax and the six mocked JS cases passed; real Node/Electron CI is outstanding. A separate Foundation Windows run 49835552483 failed in fingerprint readings; that unrelated failure is not claimed fixed here. No production signing changes.

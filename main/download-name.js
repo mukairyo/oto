@@ -30,4 +30,18 @@ function downloadPath(dir, name, exists = fs.existsSync) {
   return file;
 }
 
-module.exports = { safeDownloadName, downloadPath };
+// Process-local reservations close the gap between choosing a free filename
+// and Chromium creating the file. They do not replace filesystem checks.
+function createReservations({ exists = fs.existsSync, platform = process.platform } = {}) {
+  const held = new Set();
+  const key = file => platform === 'win32' || platform === 'darwin' ? file.toLowerCase() : file;
+  function reserve(dir, name) {
+    const file = downloadPath(dir, name, candidate => held.has(key(candidate)) || exists(candidate));
+    const k = key(file);
+    held.add(k);
+    let released = false;
+    return { file, release() { if (!released) { released = true; held.delete(k); } } };
+  }
+  return { reserve };
+}
+module.exports = { safeDownloadName, downloadPath, createReservations };

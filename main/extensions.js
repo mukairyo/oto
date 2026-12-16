@@ -8,6 +8,15 @@ module.exports = function createExtensions(ctx) {
   const { readJSON, writeJSON, userFile, send } = ctx;
 
   let extensions = null;
+  let extensionSession = null;
+  // Extensions only own normal browsing guests, never private/isolated Spaces.
+  function acceptsTab(wc) {
+    try { return !!extensionSession && !!wc && !wc.isDestroyed() && wc.getType() === 'webview' && wc.session === extensionSession; } catch { return false; }
+  }
+  function registerTab(wc) {
+    if (!extensions || !acceptsTab(wc) || !ctx.win || ctx.win.isDestroyed()) return false;
+    try { extensions.addTab(wc, ctx.win); return true; } catch { return false; }
+  }
   let extReq = 0;
   const extWaiters = new Map();
   const MANUAL_EXT_FILE = 'extensions-manual.json';
@@ -71,21 +80,27 @@ module.exports = function createExtensions(ctx) {
 
   // Part 1 — runs before the window opens, so the extension toolbar finds its handlers right away.
   function initExtensionAPI(ses) {
+    extensionSession = ses;
     try {
       const { ElectronChromeExtensions } = require('electron-chrome-extensions');
       extensions = new ElectronChromeExtensions({
         session: ses,
         async createTab(details) {
           const id = ++extReq;
-          const wcId = await new Promise((resolve, reject) => {
-            extWaiters.set(id, resolve);
-            send('ext:create-tab', { id, url: details.url || 'about:blank', active: details.active !== false });
-            setTimeout(() => { if (extWaiters.delete(id)) reject(new Error('tab was not created')); }, 15000);
+          const wc = await new Promise((resolve, reject) => {
+            const timer = setTimeout(() => {
+              extWaiters.delete(id);
+              reject(new Error('tab was not created'));
+            }, 15000);
+            extWaiters.set(id, { resolve, reject, timer });
+            try { send('ext:create-tab', { id, url: details.url || 'about:blank', active: details.active !== false }); }
+            catch (err) { clearTimeout(timer); extWaiters.delete(id); reject(err); }
           });
-          return [webContents.fromId(wcId), ctx.win];
+          if (!acceptsTab(wc)) throw new Error('tab is no longer available');
+          return [wc, ctx.win];
         },
-        selectTab(wc) { send('ext:select-tab', wc.id); },
-        removeTab(wc) { send('ext:remove-tab', wc.id); },
+        selectTab(wc) { if (acceptsTab(wc)) send('ext:select-tab', wc.id); },
+        removeTab(wc) { if (acceptsTab(wc)) send('ext:remove-tab', wc.id); },
         async createWindow(details) {
           for (const u of [].concat(details.url || [])) send('tab:open', { url: u, background: false });
           return ctx.win;
@@ -102,7 +117,7 @@ module.exports = function createExtensions(ctx) {
   async function setupExtensions(ses) {
     if (extensions) {
       for (const wc of webContents.getAllWebContents()) {
-        if (wc.getType() === 'webview' && !wc.isDestroyed() && ctx.win) { try { extensions.addTab(wc, ctx.win); } catch {} }
+        registerTab(wc);
       }
     }
     try {
@@ -209,14 +224,18 @@ module.exports = function createExtensions(ctx) {
   }
 
   function setupExtensionIPC(ses) {
-    ipcMain.on('ext:tab-ready', (_e, id, wcId) => {
-      const done = extWaiters.get(id);
-      if (done) { extWaiters.delete(id); done(wcId); }
+    ipcMain.on('ext:tab-ready', (event, id, wcId) => {
+      const waiter = extWaiters.get(id);
+      if (!waiter || !ctx.win || ctx.win.isDestroyed() || event.sender !== ctx.win.webContents) return;
+      extWaiters.delete(id); clearTimeout(waiter.timer);
+      let wc; try { if (wcId > 0) wc = webContents.fromId(wcId); } catch {}
+      if (acceptsTab(wc)) waiter.resolve(wc);
+      else waiter.reject(new Error('no normal browsing tab available'));
     });
-    ipcMain.on('ext:active', (_e, wcId) => {
-      if (!extensions) return;
-      const wc = webContents.fromId(wcId);
-      if (wc && !wc.isDestroyed()) { try { extensions.selectTab(wc); } catch {} }
+    ipcMain.on('ext:active', (event, wcId) => {
+      if (!extensions || !ctx.win || ctx.win.isDestroyed() || event.sender !== ctx.win.webContents) return;
+      let wc; try { wc = webContents.fromId(wcId); } catch {}
+      if (acceptsTab(wc)) { try { extensions.selectTab(wc); } catch {} }
     });
     ipcMain.handle('ext:list', () => {
       const storeDir = userFile('Extensions');
@@ -282,5 +301,5 @@ module.exports = function createExtensions(ctx) {
     });
   }
 
-  return { get extensions() { return extensions; }, initExtensionAPI, setupExtensions, setupExtensionIPC, guardCrxDownloads, _inside: inside, _entryDir: entryDir };
+  return { get extensions() { return extensions; }, initExtensionAPI, setupExtensions, setupExtensionIPC, acceptsTab, registerTab, guardCrxDownloads, _inside: inside, _entryDir: entryDir };
 };
