@@ -22,10 +22,11 @@ jobs:
           npm pkg set 'devDependencies.electron-builder=27.0.0-alpha.17' 'overrides.@electron/rebuild.node-gyp=13.2.0' 'overrides.tar=8.1.9'
           # v27 requires electronGet rather than electronDownload. Preserve the
           # same trusted Castlabs mirror; do not disable checksum verification.
-          node -e "const fs=require('node:fs'), p=require('./package.json'), b=p.build; if (!b.electronDownload || Object.keys(b.electronDownload).length !== 1 || b.electronDownload.mirror !== 'https://github.com/castlabs/electron-releases/releases/download/') throw Error('unexpected download configuration'); b.electronGet={mirrorOptions:{mirror:b.electronDownload.mirror}}; delete b.electronDownload; fs.writeFileSync('package.json',JSON.stringify(p,null,2)+'\n')"
+          node -e "const fs=require('node:fs'), p=require('./package.json'), b=p.build; if (!b.electronDownload || Object.keys(b.electronDownload).length !== 1 || b.electronDownload.mirror !== 'https://github.com/castlabs/electron-releases/releases/download/' || !Array.isArray(b.files) || !Array.isArray(b.win.extraResources) || b.fileOptions || b.win.fileOptions) throw Error('unexpected packaging configuration'); b.electronGet={mirrorOptions:{mirror:b.electronDownload.mirror}}; delete b.electronDownload; b.electronUpdaterCompatibility='>=6.8'; b.fileOptions={files:b.files}; delete b.files; b.win.fileOptions={extraResources:b.win.extraResources}; delete b.win.extraResources; fs.writeFileSync('package.json',JSON.stringify(p,null,2)+'\n')"
           npm install --package-lock-only --ignore-scripts --no-audit
           npm ci --ignore-scripts
-          npm ls electron-builder app-builder-lib @electron/rebuild node-gyp tar
+          npm ls electron-builder app-builder-lib @electron/rebuild node-gyp tar electron-updater
+          node -e "const assert=require('node:assert/strict'), p=require('./package.json'); assert.equal(require('electron-updater/package.json').version,'6.8.11'); assert.equal(p.build.electronUpdaterCompatibility,'>=6.8'); assert.ok(p.build.fileOptions.files.includes('preload.bundle.js')); assert.ok(p.build.win.fileOptions.extraResources.some(r=>r.from==='vendor-tor' && r.to==='tor')); assert.equal(p.build.electronGet.mirrorOptions.mirror,'https://github.com/castlabs/electron-releases/releases/download/'); console.log('Stable updater and migrated packaging configuration verified')"
       - name: Preserve generated manifests for independent review
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
