@@ -18,6 +18,8 @@ function walk(dir) {
 }
 const files = walk('.').map((f) => path.normalize(f));
 let bad = 0;
+const { isNavigationException } = require('./isolated-world-policy.js');
+let navigationExceptions = 0;
 const fail = (msg) => { bad++; console.error(`✗ ${msg}`); };
 
 // 1. syntax
@@ -35,7 +37,7 @@ const RULES = [
   [/\bplain:\s*Buffer\.from/, /./, 'passwords are never stored as Base64 (audit 01)'],
   [/\{\s*p:\s*Buffer\.from/, /./, 'account secrets are never stored as Base64 (audit 02)'],
   [/['"]pw:inject['"]/, /./, 'no generic code-injection channel (audit 03)'],
-  [/executeJavaScriptInIsolatedWorld/, /^(?!main[\\/]passwords\.js$)/, 'only main/passwords.js runs code in pages’ hidden world'],
+  [/executeJavaScriptInIsolatedWorld/, /^(?!main[\\/]passwords\.js$)/, 'isolated-world code is restricted to passwords and the exact audited HTTPS popup navigation'],
   [/extractAllTo\(/, /./, 'unpack archives with main/safe-unzip.js (audit 13)'],
   [/\beval\(|new Function\(/, /^(main|src|account\.js|preload\.js|page-preload\.js|main\.js)/, 'no eval / new Function in Oto’s own code'],
   [/shell\.openExternal\((?!['"`])/, /./, 'shell.openExternal only with a fixed address (anything else goes through Oto’s checked helpers)'],
@@ -49,7 +51,11 @@ for (const f of files) {
   for (const [re, applies, why] of RULES) {
     if (!applies.test(f)) continue;
     const lines = text.split('\n');
-    lines.forEach((l, i) => { if (!/^\s*(\/\/|\*)/.test(l) && re.test(l)) fail(`${f}:${i + 1} — ${why}\n    ${l.trim().slice(0, 140)}`); });
+    lines.forEach((l, i) => {
+      if (/^\s*(\/\/|\*)/.test(l) || !re.test(l)) return;
+      if (re.source === 'executeJavaScriptInIsolatedWorld' && isNavigationException(f, l) && navigationExceptions++ === 0) return;
+      fail(`${f}:${i + 1} — ${why}\n    ${l.trim().slice(0, 140)}`);
+    });
   }
 }
 

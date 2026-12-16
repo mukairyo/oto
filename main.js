@@ -296,9 +296,10 @@ function guardWebContent(contents, tab) {
   SH.rtcApply(contents);
   // Fingerprint protection inside the page's background workers (see main/worker-guard.js)
   require('./main/worker-guard.js').guard(contents, (workerUrl, wc) => fpSeed(wc.getURL(), workerUrl));
+  let navEpoch = 0;
   contents.on('did-start-navigation', (ev, url, _inPlace, isMain) => {
     const main = ev && typeof ev.isMainFrame === 'boolean' ? ev.isMainFrame : isMain, same = ev && ev.isSameDocument;
-    if (main && !same) SH.rtcApply(contents, (ev && ev.url) || url);
+    if (main && !same) { navEpoch++; SH.rtcApply(contents, (ev && ev.url) || url); }
   });
   // (1.9.21) HTTPS upgrades (main/shield.js): the secure version didn't work, so the http:// address is opened instead
   contents.on('did-fail-load', (_e, code, _desc, url, isMain) => {
@@ -306,7 +307,8 @@ function guardWebContent(contents, tab) {
     const back = SH.httpsUpgradeFailed(contents.id, url, code);
     if (!back) return;
     sendVia(contents, 'https-fallback', { wcId: contents.id, url, back }); // Oto's window: this failure isn't one to show
-    setImmediate(() => { try { if (!contents.isDestroyed()) contents.loadURL(back); } catch {} });
+    const epoch = navEpoch;
+    require('./main/navigation-fallback.js').scheduleFallback(contents, back, () => navEpoch === epoch, setImmediate, contents === tab ? null : url);
   });
   contents.on('did-finish-load', () => SH.httpsUpgradeDone(contents.id));
   // Websites can't send you to local files or browser-internal pages (only you can, by typing them):
