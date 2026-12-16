@@ -22,11 +22,39 @@ module.exports = async (t) => {
     const wc = manager.create('native-policy', 'persist:oto');
     const { width, height } = t.win.getContentBounds();
     manager.show([{ id: 'native-policy', bounds: { x: 0, y: 0, width, height } }]);
-    await wc.loadURL(OPEN);
-    const ready = await wait(() => wc.executeJavaScript('!!window.authProbe'));
+    // Shield may replace a failed HTTPS upgrade with a fresh HTTP navigation.
+    // The original loadURL promise then rejects with ERR_ABORTED even if the
+    // requested local page eventually loads. Observe the actual final page.
+    const tlsTries = () => new Promise((resolve, reject) => {
+      require('node:http').get('http://127.0.0.1:' + t.ports.http + '/__tls-tries', res => {
+        let data = ''; res.on('data', chunk => { data += chunk; });
+        res.on('end', () => resolve(Number(data)));
+        res.on('error', reject);
+      }).on('error', reject);
+    });
+    await t.js("(setPref('httpsUpgrade', true), 1)");
+    await t.sleep(300);
+    const tlsBefore = await tlsTries();
+    let loadError = '';
+    try { await wc.loadURL(OPEN); }
+    catch (error) {
+      loadError = String(error && (error.code || error.message) || '');
+      if (error.errno !== -3 && error.code !== 'ERR_ABORTED' && !/ERR_ABORTED/.test(loadError)) {
+        t.check('native HTTPS upgrade navigation has no unexpected rejection', false, loadError);
+        return;
+      }
+    }
+    const ready = await wait(async () => wc.getURL() === OPEN && !wc.isLoadingMainFrame() && await wc.executeJavaScript('!!window.authProbe'), 20000);
+    const tlsAfter = await tlsTries();
+    t.check('native HTTPS upgrade falls back to the exact requested local page', !!ready && Number.isFinite(tlsBefore) && tlsAfter > tlsBefore, JSON.stringify({ url: wc.getURL(), loadError, tlsBefore, tlsAfter, ready: !!ready }));
     t.check('native tab uses the real normal browsing session', !!ready && wc.session === session.fromPartition('persist:oto'));
     t.check('native tab has no privileged JavaScript API', await wc.executeJavaScript("typeof require === 'undefined' && typeof process === 'undefined' && typeof window.oto === 'undefined'"));
     if (!ready) return;
+    // Isolate the popup handshake from HTTPS fallback: these fixture origins
+    // intentionally have no working TLS. This changes only the fresh test
+    // profile through the normal setting; certificate validation stays on.
+    await t.js("(setPref('httpsUpgrade', false), 1)");
+    await t.sleep(300);
     await wc.executeJavaScript("document.getElementById('sign-in').click(); 1", true);
     const popup = await wait(() => created().find(w => w.webContents.getURL() === CHILD));
     t.check('real Oto popup guard preserves the native tab session', !!popup && popup.webContents.session === wc.session);
