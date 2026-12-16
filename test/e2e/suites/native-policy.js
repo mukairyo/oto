@@ -50,14 +50,14 @@ module.exports = async (t) => {
     t.check('native tab uses the real normal browsing session', !!ready && wc.session === session.fromPartition('persist:oto'));
     t.check('native tab has no privileged JavaScript API', await wc.executeJavaScript("typeof require === 'undefined' && typeof process === 'undefined' && typeof window.oto === 'undefined'"));
     if (!ready) return;
-    // Isolate the popup handshake from HTTPS fallback: these fixture origins
-    // intentionally have no working TLS. This changes only the fresh test
-    // profile through the normal setting; certificate validation stays on.
-    await t.js("(setPref('httpsUpgrade', false), 1)");
-    await t.sleep(300);
+    // Keep HTTPS upgrades on: the popup must retain its opener even after
+    // its own HTTPS attempt fails and the original HTTP request is restored.
+    const popupTlsBefore = await tlsTries();
     await wc.executeJavaScript("document.getElementById('sign-in').click(); 1", true);
     const popup = await wait(() => created().find(w => w.webContents.getURL() === CHILD));
     t.check('real Oto popup guard preserves the native tab session', !!popup && popup.webContents.session === wc.session);
+    const popupTlsAfter = await tlsTries();
+    t.check('native sign-in popup actually attempted HTTPS before falling back', popupTlsAfter > popupTlsBefore, JSON.stringify({ popupTlsBefore, popupTlsAfter }));
     if (!popup) return;
     const receiver = await wait(() => popup.webContents.executeJavaScript('!!(window.authProbe && window.authProbe.ready)'));
     if (receiver) await wc.executeJavaScript('window.sendAuthChallenge()');

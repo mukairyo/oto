@@ -311,7 +311,7 @@ function guardWebContent(contents, tab) {
     if (!back) return;
     sendVia(contents, 'https-fallback', { wcId: contents.id, url, back }); // Oto's window: this failure isn't one to show
     const epoch = navEpoch;
-    require('./main/navigation-fallback.js').scheduleFallback(contents, back, () => navEpoch === epoch);
+    require('./main/navigation-fallback.js').scheduleFallback(contents, back, () => navEpoch === epoch, setImmediate, contents === tab ? null : url);
   });
   contents.on('did-finish-load', () => SH.httpsUpgradeDone(contents.id));
   // Websites can't send you to local files or browser-internal pages (only you can, by typing them):

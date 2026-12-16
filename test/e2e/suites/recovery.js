@@ -20,12 +20,22 @@ module.exports = async (t) => {
   // Use real page scripts for the auth handshake rather than a message sent
   // from a privileged test evaluation. Keep origin and source checks strict.
   const before = new Set(BrowserWindow.getAllWindows().map(w => w.id));
+  const tlsTries = () => new Promise((resolve, reject) => {
+    require('node:http').get('http://127.0.0.1:' + t.ports.http + '/__tls-tries', res => {
+      let data = ''; res.on('data', chunk => { data += chunk; }); res.on('end', () => resolve(Number(data))); res.on('error', reject);
+    }).on('error', reject);
+  });
+  await t.js("(setPref('httpsUpgrade', true), 1)");
+  await t.sleep(300);
   await old.loadURL('http://fine.site/recovery-auth-opener');
   const openerReady = await wait(() => old.executeJavaScript("!!window.authProbe"));
   t.check('local authentication opener fixture is ready', !!openerReady);
+  const tlsBefore = await tlsTries();
   if (openerReady) await old.executeJavaScript("document.getElementById('sign-in').click(); 1", true);
   const popup = await wait(() => BrowserWindow.getAllWindows().find(w => !before.has(w.id) && w.webContents.getURL() === 'http://login.site/recovery-auth-popup'));
   t.check('cross-origin sign-in style popup opens in the initiating session', !!popup && popup.webContents.session === old.session);
+  const tlsAfter = await tlsTries();
+  t.check('legacy sign-in popup actually attempted HTTPS before falling back', tlsAfter > tlsBefore, JSON.stringify({ tlsBefore, tlsAfter }));
   if (popup) {
     try {
       const ready = await wait(() => popup.webContents.executeJavaScript("!!(window.authProbe && window.authProbe.ready)"));
