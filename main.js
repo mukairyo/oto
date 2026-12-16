@@ -383,10 +383,11 @@ function createNativeBrowsingHost(host) {
       if (privateMode ? partition !== AVOCADO : partition !== PARTITION && !spaceSessions.has(partition)) throw new Error('invalid browsing session for owner');
       return manager.create(id, session.fromPartition(partition));
     },
-    show: manager.show, close: manager.close, dispose: manager.dispose,
+    show: manager.show, close: manager.close, dispose: manager.dispose, get: manager.get,
   };
 }
-// Main-process only; not exposed through preload or IPC.
+// Main-process host factory; only the narrow, owner-bound command API below
+// is exposed to Oto's trusted UI. Normal tabs remain on the old backend.
 module.exports.createNativeBrowsingHost = createNativeBrowsingHost;
 
 // Every page (webview) gets keyboard shortcuts, tab-style popups and a context menu.
@@ -1118,6 +1119,18 @@ const SUGGEST = {
 };
 
 function setupIPC(ses) {
+  const nativeCommands = require('./main/native-tab-commands.js').createNativeCommands({
+    createHost: createNativeBrowsingHost,
+    notify: (owner, event) => { if (!owner.isDestroyed()) owner.webContents.send('native-tab-state', event); },
+  });
+  ipcMain.handle('tab:native', (e, command) => {
+    if (!app.commandLine.hasSwitch('oto-native-tabs')) throw new Error('native tabs are experimental and disabled');
+    // Never use winOfWc's fallback here. Resolve the actual trusted UI window
+    // and reject pages, popups, other windows and detached owners.
+    const owner = BrowserWindow.fromWebContents(e.sender);
+    if (!owner || owner.isDestroyed() || owner.webContents !== e.sender || (owner !== win && !avocadoWins.has(owner))) throw new Error('invalid native tab owner');
+    return nativeCommands.dispatch(owner, command);
+  });
   ipcMain.handle('app:info', () => ({
     version: OTO_VERSION,
     electron: process.versions.electron,
